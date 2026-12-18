@@ -22,13 +22,26 @@ public sealed class AppState
         Engine = new TweakEngine(sys, store, Journal.Add);
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _applied = new();
+
     public void Scan()
     {
         var (test, bloat) = (Data.NetTest, Data.Bloat);
-        Data = Diagnostics.Scan(Sys);
-        Data.NetTest = test;
-        Data.Bloat = bloat;
+        var data = Diagnostics.Scan(Sys);
+        data.NetTest = test;
+        data.Bloat = bloat;
+        _applied.Clear();
+        // These start PowerShell or powercfg: read here, in the background, never while a page opens.
+        foreach (var tweak in data.AllTweaks.Where(t => t is CommandTweak or PowerPlanTweak or PowerValueTweak))
+            _applied[tweak.Id] = tweak.IsApplied(Sys);
+        Data = data;
     }
+
+    /// <summary>State as of the last scan or change. Pages read this instead of asking Windows again.</summary>
+    public bool IsApplied(Tweak tweak) => _applied.GetOrAdd(tweak.Id, _ => tweak.IsApplied(Sys));
+
+    /// <summary>Call off the UI thread after a change: some tweaks take a second to read back.</summary>
+    public bool Refresh(Tweak tweak) => _applied[tweak.Id] = tweak.IsApplied(Sys);
 
     public void TestNetwork()
     {

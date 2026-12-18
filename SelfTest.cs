@@ -692,6 +692,51 @@ public static class SelfTest
         Directory.Delete(dir, true);
     }
 
+    /// <summary>Hover and press animations only run under a real mouse: they are started here, so a bad target fails the test, not the app.</summary>
+    private static void Animations()
+    {
+        var resources = System.Windows.Application.Current.Resources;
+        var targets = new (string Name, System.Windows.Controls.Control Control)[]
+        {
+            ("button", new System.Windows.Controls.Button { Content = "x" }),
+            ("primary", new System.Windows.Controls.Button { Content = "x", Style = (System.Windows.Style)resources["Primary"] }),
+            ("ghost", new System.Windows.Controls.Button { Content = "x", Style = (System.Windows.Style)resources["Ghost"] }),
+            ("nav", new System.Windows.Controls.RadioButton { Content = "x", Style = (System.Windows.Style)resources["Nav"] }),
+        };
+        foreach (var (name, control) in targets)
+        {
+            control.Measure(new System.Windows.Size(200, 50));
+            var count = 0;
+            var errors = new List<string>();
+            foreach (var trigger in control.Template.Triggers.OfType<System.Windows.Trigger>())
+            {
+                foreach (var action in trigger.EnterActions.Concat(trigger.ExitActions).OfType<System.Windows.Media.Animation.BeginStoryboard>())
+                {
+                    count++;
+                    try
+                    {
+                        action.Storyboard.Begin(control, control.Template, true);
+                        action.Storyboard.Stop(control);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex.Message);
+                    }
+                }
+            }
+            Check($"motion: {name} animations start ({count}){(errors.Count > 0 ? " " + errors[0] : "")}", count > 0 && errors.Count == 0);
+        }
+
+        var toggle = Ui.W.Switch(false);
+        toggle.Measure(new System.Windows.Size(60, 30));
+        var knob = (System.Windows.Controls.Border)toggle.Template.FindName("Knob", toggle);
+        var fill = (System.Windows.Controls.Border)toggle.Template.FindName("Fill", toggle);
+        Check("motion: switch starts off", knob.RenderTransform is System.Windows.Media.TranslateTransform { X: 0 } && fill.Opacity == 0);
+        toggle.IsChecked = true;
+        Check("motion: switch on without a window lands at once", knob.RenderTransform is System.Windows.Media.TranslateTransform { X: 20 } && fill.Opacity == 1);
+        Check("motion: still renders never animate", !Ui.Motion.Enabled || Shell.Animate);
+    }
+
     public static int Run(string outputFile)
     {
         Registry();
@@ -709,6 +754,7 @@ public static class SelfTest
         CatalogSafety();
         Parsers();
         Fortnite();
+        Animations();
         Log.AppendLine($"{(_failures == 0 ? "ALL PASSED" : _failures + " FAILED")}");
         File.WriteAllText(outputFile, Log.ToString());
         return _failures == 0 ? 0 : 1;

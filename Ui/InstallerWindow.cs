@@ -17,33 +17,44 @@ public sealed class InstallerWindow : Window
         ResizeMode = ResizeMode.CanMinimize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = B("Bg");
+        FontFamily = F("TextFont");
 
         var defaults = Installer.DefaultOptions(true);
-        var root = new StackPanel { Margin = new Thickness(26, 22, 26, 22) };
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
-        brand.Children.Add(Icon("\uEB42", 24, "Accent").With(i => i.Margin = new Thickness(0, 2, 10, 0)));
-        brand.Children.Add(Text(Installer.Product, 24, "Text", true));
+        var root = new StackPanel { Margin = new Thickness(28, 24, 28, 24) };
+        var mark = new Grid();
+        mark.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = B("AccentGradient") });
+        mark.Children.Add(new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1), BorderBrush = B("SheenEdge") });
+        mark.Children.Add(Icon("\uEB42", 21).With(i =>
+        {
+            i.Foreground = System.Windows.Media.Brushes.White;
+            i.HorizontalAlignment = HorizontalAlignment.Center;
+        }));
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(Display(Installer.Product, 25));
+        names.Children.Add(Label($"Version {Installer.Version} · Valorant · Fortnite", "Faint", 11));
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 22) };
+        brand.Children.Add(new Border { Width = 46, Height = 46, Margin = new Thickness(0, 0, 14, 0), Child = mark });
+        brand.Children.Add(names);
         root.Children.Add(brand);
-        root.Children.Add(Text($"Version {Installer.Version} · Optimiseur Valorant et Fortnite", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 16)));
 
-        root.Children.Add(Text("Dossier d'installation", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 4)));
-        var folder = new TextBox { Text = defaults.Folder, Margin = new Thickness(0, 0, 0, 12) };
+        root.Children.Add(Label("Dossier d'installation").With(t => t.Margin = new Thickness(0, 0, 0, 6)));
+        var folder = new TextBox { Text = defaults.Folder, Margin = new Thickness(0, 0, 0, 14), Height = 40 };
         root.Children.Add(folder);
 
         CheckBox Option(string label)
         {
-            var box = new CheckBox { Style = (Style)Application.Current.Resources["Switch"], IsChecked = true };
+            CheckBox box = Switch(true);
             DockPanel.SetDock(box, Dock.Right);
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
             row.Children.Add(box);
-            row.Children.Add(Text(label, 13).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+            row.Children.Add(Text(label, 13.5).With(t => t.VerticalAlignment = VerticalAlignment.Center));
             root.Children.Add(row);
             return box;
         }
 
         var desktop = Option("Raccourci sur le bureau");
         var launch = Option("Ouvrir après l'installation");
-        root.Children.Add(Card(Text(Installer.Notice, 12, "Muted")).With(c => c.Margin = new Thickness(0, 8, 0, 12)));
+        root.Children.Add(Card(Text(Installer.Notice, 12, "Muted").With(t => t.LineHeight = 18)).With(c => c.Margin = new Thickness(0, 10, 0, 14)));
 
         var status = Text("", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 10));
         root.Children.Add(status);

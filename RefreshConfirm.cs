@@ -19,6 +19,7 @@ public sealed class RefreshConfirm : Window
         ResizeMode = ResizeMode.NoResize;
         Topmost = true;
         Background = (Brush)Application.Current.Resources["Panel"];
+        FontFamily = (FontFamily)Application.Current.Resources["TextFont"];
 
         var left = 15;
         var text = new TextBlock
@@ -34,7 +35,7 @@ public sealed class RefreshConfirm : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(keep);
         buttons.Children.Add(back);
-        var root = new StackPanel { Margin = new Thickness(20) };
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 22) };
         root.Children.Add(text);
         root.Children.Add(buttons);
         Content = root;

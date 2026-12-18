@@ -14,7 +14,7 @@ public sealed partial class Shell
         var page = W.Page("Windows", "Chaque interrupteur sauvegarde la valeur d'origine. Les effets annoncés sont des ordres de grandeur : mesure dans Performances.");
         var restore = Btn("Point de restauration", CreateRestorePoint);
         restore.IsEnabled = _state.Admin;
-        var all = Btn("Appliquer le conseillé", () => ApplyAll(_state.Data.Windows, "windows"), true);
+        var all = Btn("Appliquer le conseillé", () => ApplyAll(_state.Data.Windows, "windows"), true, "\uE73E");
         all.IsEnabled = _state.Admin;
         page.Children.Add(Toolbar(all, restore));
         foreach (var group in _state.Data.Windows.GroupBy(t => t.Group))
@@ -36,18 +36,18 @@ public sealed partial class Shell
     private UIElement TweakListPage(string title, string intro, List<Tweak> tweaks, string bulk, string pageKey, bool userScope)
     {
         var page = W.Page(title, intro);
-        var all = Btn(bulk, () => ApplyAll(tweaks, pageKey), true);
+        var all = Btn(bulk, () => ApplyAll(tweaks, pageKey), true, "\uE73E");
         all.IsEnabled = _state.Admin || userScope;
         page.Children.Add(Toolbar(all));
         if (tweaks.Count == 0) page.Children.Add(Text("Rien à afficher ici.", 13, "Muted"));
-        foreach (var tweak in tweaks.OrderByDescending(t => t.Recommended && !t.IsApplied(_state.Sys)).ThenBy(t => t.Title))
+        foreach (var tweak in tweaks.OrderByDescending(t => t.Recommended && !_state.IsApplied(t)).ThenBy(t => t.Title))
             page.Children.Add(TweakRow(tweak));
         return page;
     }
 
     private UIElement DisplayPage()
     {
-        var page = W.Page("Affichage", "Valorant tourne sur l'écran marqué « jeu ». Après un changement, retour automatique en 15 s sans confirmation.");
+        var page = W.Page("Affichage", "Ton jeu tourne sur l'écran marqué « écran de jeu ». Après un changement, retour automatique en 15 s sans confirmation.");
         foreach (var display in _state.Data.Displays)
         {
             var isGame = display == _state.Data.GameDisplay;
@@ -67,8 +67,12 @@ public sealed partial class Shell
             row.Children.Add(apply);
             row.Children.Add(combo);
             var stack = new StackPanel();
-            stack.Children.Add(Text($"{display.Model}{(isGame ? "  (jeu)" : "")}", 14, "Text", true));
-            stack.Children.Add(Text($"{display.Width}x{display.Height}, {display.Current} Hz actuellement, {display.Max} Hz maximum", 12.5, display.Current < display.Max ? "Warn" : "Muted"));
+            var name = new WrapPanel();
+            name.Children.Add(Text(display.Model, 14.5, "Text", true));
+            if (isGame) name.Children.Add(Pill("écran de jeu", "Accent"));
+            stack.Children.Add(name);
+            stack.Children.Add(Text($"{display.Width}x{display.Height}, {display.Current} Hz actuellement, {display.Max} Hz maximum", 12.5, display.Current < display.Max ? "Warn" : "Muted").With(t => t.Margin = new Thickness(0, 3, 0, 0)));
+            row.Children.Add(Badge("\uE7F4", display.Current < display.Max ? "Warn" : "Info", 34).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
             row.Children.Add(stack);
             page.Children.Add(Card(row));
         }
@@ -102,7 +106,7 @@ public sealed partial class Shell
         var d = _state.Data;
         var page = W.Page("Réseau et ping", "Les tests montrent où se perd le temps. Ils mesurent et ne changent rien.");
 
-        var run = Btn("Tester le ping", () => { }, true);
+        var run = Btn("Tester le ping", () => { }, true, "\uE839");
         run.Click += async (_, _) =>
         {
             run.IsEnabled = false;
@@ -140,7 +144,11 @@ public sealed partial class Shell
         if (d.Net is { } net)
         {
             var kind = net.WiFi ? "Wi-Fi" : "Ethernet";
-            page.Children.Add(Text($"{kind} · {net.SpeedMbps} Mbps · {net.Description}{(net.Vpn is null ? "" : " · VPN : " + net.Vpn)}", 13, net.WiFi || net.Vpn is not null ? "Warn" : "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 12)));
+            var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            chips.Children.Add(Chip(net.WiFi ? "\uE701" : "\uE839", $"{kind} · {net.SpeedMbps} Mbps"));
+            chips.Children.Add(Chip("\uE950", net.Description));
+            if (net.Vpn is not null) chips.Children.Add(Chip("\uE7BA", "VPN : " + net.Vpn));
+            page.Children.Add(chips);
         }
         else
         {

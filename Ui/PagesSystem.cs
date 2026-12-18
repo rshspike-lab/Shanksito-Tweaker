@@ -15,7 +15,7 @@ public sealed partial class Shell
         var list = new StackPanel();
         list.Children.Add(Text("Calcul des tailles…", 13, "Muted"));
         var boxes = new List<(CheckBox Box, CleanMeasure Measure)>();
-        var total = Text("", 13, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 8));
+        var total = Display("", 20, "Good").With(t => t.Margin = new Thickness(0, 2, 0, 12));
 
         void Fill(List<CleanMeasure> measures)
         {
@@ -23,11 +23,11 @@ public sealed partial class Shell
             boxes.Clear();
             foreach (var measure in measures)
             {
-                var box = new CheckBox { Style = (Style)Application.Current.Resources["Switch"], IsChecked = measure.Target.Default && measure.Bytes > 0 };
+                CheckBox box = Switch(measure.Target.Default && measure.Bytes > 0);
                 box.IsEnabled = measure.Bytes > 0;
                 boxes.Add((box, measure));
                 DockPanel.SetDock(box, Dock.Right);
-                var size = Text(Size(measure.Bytes), 14, "Text", true).With(t =>
+                var size = Display(Size(measure.Bytes), 17, measure.Bytes > 0 ? "Text" : "Faint").With(t =>
                 {
                     t.Margin = new Thickness(16, 0, 16, 0);
                     t.VerticalAlignment = VerticalAlignment.Center;
@@ -42,7 +42,7 @@ public sealed partial class Shell
             total.Text = $"Récupérable au total : {Size(measures.Sum(m => m.Bytes))}";
         }
 
-        var clean = Btn("Nettoyer la sélection", () => { }, true);
+        var clean = Btn("Nettoyer la sélection", () => { }, true, "\uE74D");
         clean.Click += async (_, _) =>
         {
             var chosen = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Measure).ToList();
@@ -69,7 +69,7 @@ public sealed partial class Shell
         var d = _state.Data;
         var h = d.Health;
         var page = W.Page("Santé du PC", "Ce qui peut faire planter ou ralentir la machine avec le temps. Lecture seule.");
-        page.Children.Add(Toolbar(Btn("Actualiser", () => Rescan("health"), true), Btn("Rapport Windows d'erreurs", () => Open("ms-settings:troubleshoot"))));
+        page.Children.Add(Toolbar(Btn("Actualiser", () => Rescan("health"), true, "\uE895"), Btn("Rapport Windows d'erreurs", () => Open("ms-settings:troubleshoot"))));
 
         var tiles = new UniformGrid { Columns = 4 };
         var errors = h.GpuErrorsByDay.Values.Sum();
@@ -83,7 +83,7 @@ public sealed partial class Shell
         if (h.GpuErrorsByDay.Count > 0)
         {
             var bars = new StackPanel();
-            bars.Children.Add(Text("Erreurs du driver GPU par jour", 14, "Text", true));
+            bars.Children.Add(Label("Erreurs du driver GPU par jour"));
             var max = h.GpuErrorsByDay.Values.Max();
             foreach (var (day, count) in h.GpuErrorsByDay)
             {
@@ -92,7 +92,8 @@ public sealed partial class Shell
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
                 row.Children.Add(Text(day.ToString("dd/MM"), 12, "Muted"));
-                var bar = StackBar((count, "Accent"), (max - count, "Panel"));
+                var bar = StackBar((count, "Accent"), (max - count, "Raised"));
+                bar.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(bar, 1);
                 row.Children.Add(bar);
                 var value = Text(count.ToString(), 12, "Text").With(t => t.TextAlignment = TextAlignment.Right);
@@ -104,7 +105,13 @@ public sealed partial class Shell
         }
 
         page.Children.Add(Heading("Matériel"));
-        void Item(string title, string detail, bool ok = true) => page.Children.Add(Card(Line(title, detail), ok ? null : "Warn"));
+        void Item(string title, string detail, bool ok = true)
+        {
+            var row = new DockPanel();
+            row.Children.Add(Badge(ok ? "\uE73E" : "\uE7BA", ok ? "Good" : "Warn", 30).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
+            row.Children.Add(Line(title, detail));
+            page.Children.Add(Card(row, ok ? null : "Warn"));
+        }
 
         Item("Système démarré", h.UptimeHours > 72 ? $"Depuis {h.UptimeHours / 24:0} jours : un redémarrage remet tout à plat." : $"Depuis {h.UptimeHours:0} h.", h.UptimeHours <= 72);
         Item("Mémoire", h.RamSticks == 0 ? "Non détectée." : $"{h.RamSticks} barrettes, {h.RamChannels} canaux, {h.RamSpeed} MHz{(h.RamChannels < 2 ? " : un seul canal bride les FPS" : " : double canal actif")}.", h.RamChannels != 1);
@@ -140,11 +147,13 @@ public sealed partial class Shell
             {
                 SetStatus(_state.Engine.Revert(item.Id).Message);
                 Rescan("undo");
-            });
+            }, false, "\uE7A7");
             undo.Margin = new Thickness(12, 0, 0, 0);
+            undo.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(undo, Dock.Right);
             row.Children.Add(undo);
-            row.Children.Add(Line(item.Title, item.When.ToString("dd/MM/yyyy HH:mm")));
+            row.Children.Add(Badge("\uE81C", "Info", 30).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
+            row.Children.Add(Line(item.Title, item.When.ToString("dd/MM/yyyy à HH:mm")));
             page.Children.Add(Card(row));
         }
 
@@ -154,7 +163,11 @@ public sealed partial class Shell
             page.Children.Add(Heading("Journal"));
             var lines = new StackPanel();
             foreach (var entry in journal.AsEnumerable().Reverse().Take(30))
-                lines.Children.Add(Text($"{entry.When:dd/MM HH:mm}  {entry.Action}  {entry.Detail}", 12, entry.Action == "ECHEC" ? "Warn" : "Muted"));
+                lines.Children.Add(Text($"{entry.When:dd/MM HH:mm}  {entry.Action}  {entry.Detail}", 12, entry.Action == "ECHEC" ? "Warn" : "Muted").With(t =>
+                {
+                    t.FontFamily = F("LabelFont");
+                    t.Margin = new Thickness(0, 1, 0, 1);
+                }));
             page.Children.Add(Card(lines));
         }
         return page;

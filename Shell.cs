@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ShanksitoTweaker.Core;
@@ -15,21 +17,21 @@ public sealed partial class Shell : Grid
 
     public static readonly (string Key, string Label, string Icon, string Group)[] Pages =
     [
-        ("home", "Tableau de bord", "", ""),
-        ("ai", "Shanksito AI", "", ""),
-        ("session", "Session de jeu", "", "JEU"),
-        ("valorant", "Réglages Valorant", "", "JEU"),
-        ("fortnite", "Réglages Fortnite", "\uE945", "JEU"),
-        ("perf", "Performances", "", "JEU"),
-        ("windows", "Windows", "", "OPTIMISER"),
-        ("display", "Affichage", "", "OPTIMISER"),
-        ("network", "Réseau et ping", "", "OPTIMISER"),
-        ("startup", "Démarrage", "", "ALLÉGER"),
-        ("services", "Services", "", "ALLÉGER"),
-        ("tasks", "Tâches planifiées", "", "ALLÉGER"),
-        ("clean", "Nettoyage", "", "ALLÉGER"),
-        ("health", "Santé du PC", "", "SYSTÈME"),
-        ("undo", "Historique", "", "SYSTÈME"),
+        ("home", "Tableau de bord", "\uE80F", ""),
+        ("ai", "Shanksito AI", "\uE99A", ""),
+        ("session", "Session de jeu", "\uE7FC", "Jeu"),
+        ("valorant", "Réglages Valorant", "\uE790", "Jeu"),
+        ("fortnite", "Réglages Fortnite", "\uE945", "Jeu"),
+        ("perf", "Performances", "\uE9D9", "Jeu"),
+        ("windows", "Windows", "\uE713", "Optimiser"),
+        ("display", "Affichage", "\uE7F4", "Optimiser"),
+        ("network", "Réseau et ping", "\uE839", "Optimiser"),
+        ("startup", "Démarrage", "\uE7E8", "Alléger"),
+        ("services", "Services", "\uE912", "Alléger"),
+        ("tasks", "Tâches planifiées", "\uE823", "Alléger"),
+        ("clean", "Nettoyage", "\uE74D", "Alléger"),
+        ("health", "Santé du PC", "\uE95E", "Système"),
+        ("undo", "Historique", "\uE81C", "Système"),
     ];
 
     private readonly AppState _state;
@@ -37,38 +39,37 @@ public sealed partial class Shell : Grid
     private readonly TextBlock _status;
     private readonly ScrollViewer _scroll;
     private readonly Dictionary<string, RadioButton> _nav = [];
-    private readonly TextBox _search = new() { Height = 34, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly TextBox _search = new() { Height = 38 };
     private string _current = "home";
     private DispatcherTimer? _monitor;
     private List<GpuSample>? _recording;
+    private SolidColorBrush? _pulse;
 
     public Shell(AppState state)
     {
         _state = state;
         Background = B("Bg");
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(228) });
+        TextElement.SetFontFamily(this, F("TextFont"));
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
         ColumnDefinitions.Add(new ColumnDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var nav = new StackPanel { Margin = new Thickness(12, 18, 12, 12) };
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 2) };
-        brand.Children.Add(Icon("", 20, "Accent").With(i => i.Margin = new Thickness(0, 2, 8, 0)));
-        brand.Children.Add(Text("Shanksito", 21, "Text", true));
-        nav.Children.Add(brand);
-        nav.Children.Add(Text("Tweaker · Valorant · Fortnite", 11.5, "Muted").With(t => t.Margin = new Thickness(12, 0, 0, 14)));
-
+        // Sized to fit the 860 px window without a scrollbar; it only scrolls on smaller windows.
+        var nav = new StackPanel { Margin = new Thickness(14, 18, 14, 10) };
+        nav.Children.Add(Brand());
         var group = "";
         foreach (var (key, label, icon, section) in Pages)
         {
             if (section != group)
             {
                 group = section;
-                nav.Children.Add(Text(section, 10.5, "Muted", true).With(t => t.Margin = new Thickness(12, 12, 0, 4)));
+                nav.Children.Add(Label(section, "Faint", 10.5).With(t => t.Margin = new Thickness(14, 14, 0, 4)));
             }
             var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(Icon(icon, 15).With(i => i.Margin = new Thickness(0, 0, 11, 0)));
+            // No explicit color: icon and label follow the entry's own state.
+            content.Children.Add(new TextBlock { Text = icon, FontFamily = F("Icons"), FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
             content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
             var button = new RadioButton { Content = content, GroupName = "nav", Style = (Style)Application.Current.Resources["Nav"] };
             button.Click += (_, _) =>
@@ -79,19 +80,33 @@ public sealed partial class Shell : Grid
             _nav[key] = button;
             nav.Children.Add(button);
         }
-        var side = new Border { Background = B("Panel"), Child = new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        var sidebar = new DockPanel();
+        var footer = Footer();
+        DockPanel.SetDock(footer, Dock.Bottom);
+        sidebar.Children.Add(footer);
+        sidebar.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var side = new Border { Background = B("Side"), BorderBrush = B("Line"), BorderThickness = new Thickness(0, 0, 1, 0), Child = sidebar };
         SetRowSpan(side, 3);
         Children.Add(side);
 
-        var searchBox = new Grid { Margin = new Thickness(28, 14, 28, 0), MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left };
-        _search.Width = 420;
-        _search.Padding = new Thickness(32, 6, 8, 6);
+        // Ambient light behind the content: two static gradients, drawn once.
+        foreach (var glow in new[] { Glow("Accent", new Point(0.1, 0), 0x18, 0.8, 0.55), Glow("Info", new Point(1, 1), 0x0C, 0.7, 0.6) })
+        {
+            var layer = new Border { Background = glow, IsHitTestVisible = false };
+            SetColumn(layer, 1);
+            SetRowSpan(layer, 2);
+            Children.Add(layer);
+        }
+
+        var searchBox = new Grid { Margin = new Thickness(32, 18, 28, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        _search.Width = 440;
+        _search.Padding = new Thickness(36, 0, 10, 0);
         _search.ToolTip = "Rechercher un réglage";
-        var hint = Text("Rechercher un réglage…", 13, "Muted").With(t =>
+        var hint = Text("Rechercher un réglage…", 13, "Faint").With(t =>
         {
             t.IsHitTestVisible = false;
             t.VerticalAlignment = VerticalAlignment.Center;
-            t.Margin = new Thickness(34, 0, 0, 0);
+            t.Margin = new Thickness(37, 0, 0, 0);
         });
         _search.TextChanged += (_, _) =>
         {
@@ -101,41 +116,110 @@ public sealed partial class Shell : Grid
         };
         searchBox.Children.Add(_search);
         searchBox.Children.Add(hint);
-        searchBox.Children.Add(Icon("", 13).With(i =>
+        searchBox.Children.Add(Icon("\uE721", 13).With(i =>
         {
             i.HorizontalAlignment = HorizontalAlignment.Left;
-            i.Margin = new Thickness(11, 0, 0, 0);
+            i.Margin = new Thickness(13, 0, 0, 0);
             i.IsHitTestVisible = false;
         }));
         SetColumn(searchBox, 1);
         Children.Add(searchBox);
 
-        _scroll = new ScrollViewer { Content = _host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 16, 22, 22) };
+        _scroll = new ScrollViewer { Content = _host, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(32, 20, 26, 30) };
         SetColumn(_scroll, 1);
         SetRow(_scroll, 1);
         Children.Add(_scroll);
 
-        _status = Text(_state.Admin ? "Prêt. Chaque réglage est sauvegardé avant d'être changé." : "Sans droits admin : réglages système en lecture seule. Relance et accepte l'UAC.", 12, "Muted");
-        var bar = new Border { Background = B("Panel"), Padding = new Thickness(28, 8, 20, 8), Child = _status };
+        _status = Text(_state.Admin ? "Prêt. Chaque réglage est sauvegardé avant d'être changé." : "Sans droits admin : réglages système en lecture seule. Relance et accepte l'UAC.", 12, "Muted").With(t => t.VerticalAlignment = VerticalAlignment.Center);
+        var dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Background = B(_state.Admin ? "Good" : "Warn"), Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(dot);
+        line.Children.Add(_status);
+        var bar = new Border { Background = B("Side"), BorderBrush = B("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(32, 9, 20, 10), Child = line };
         SetColumn(bar, 1);
         SetRow(bar, 2);
         Children.Add(bar);
     }
 
-    public void ShowLoading() => _host.Content = Text("Analyse du PC…", 18, "Muted");
+    private static RadialGradientBrush Glow(string color, Point center, byte alpha, double radiusX, double radiusY)
+    {
+        var glow = new RadialGradientBrush { Center = center, GradientOrigin = center, RadiusX = radiusX, RadiusY = radiusY };
+        glow.GradientStops.Add(new GradientStop(Tint(color, alpha).Color, 0));
+        glow.GradientStops.Add(new GradientStop(Tint(color, 0).Color, 1));
+        glow.Freeze();
+        return glow;
+    }
+
+    private static UIElement Brand()
+    {
+        var mark = new Grid();
+        mark.Children.Add(new Border { CornerRadius = new CornerRadius(11), Background = B("AccentGradient") });
+        mark.Children.Add(new Border { CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), BorderBrush = B("SheenEdge") });
+        mark.Children.Add(Icon("\uEB42", 17).With(i =>
+        {
+            i.Foreground = Brushes.White;
+            i.HorizontalAlignment = HorizontalAlignment.Center;
+        }));
+        var logo = new Border { Width = 36, Height = 36, Margin = new Thickness(0, 0, 12, 0), Child = mark };
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(Display("Shanksito", 21).With(t => t.Margin = new Thickness(0, 0, 0, -1)));
+        names.Children.Add(Label("Tweaker · Valorant · Fortnite", "Faint", 10));
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 10) };
+        row.Children.Add(logo);
+        row.Children.Add(names);
+        return row;
+    }
+
+    private UIElement Footer()
+    {
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(Text(_state.Admin ? "Accès complet" : "Lecture seule", 12.5, "Text", true));
+        stack.Children.Add(Label($"Version {Installer.Version}", "Faint", 10));
+        var row = new DockPanel();
+        var shield = Badge(_state.Admin ? "\uE7EF" : "\uE7BA", _state.Admin ? "Good" : "Warn", 30).With(b => b.Margin = new Thickness(0, 0, 10, 0));
+        row.ToolTip = _state.Admin ? "Droits admin : tous les réglages sont disponibles" : "Sans droits admin : relance et accepte l'UAC";
+        row.Children.Add(shield);
+        row.Children.Add(stack);
+        return new Border
+        {
+            Margin = new Thickness(14, 4, 14, 12), Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(12),
+            Background = B("Panel"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), Child = row,
+        };
+    }
+
+    /// <summary>Skeleton of a page while the scan runs. Its single pulse animation stops with it.</summary>
+    public void ShowLoading()
+    {
+        StopPulse();
+        _pulse = new SolidColorBrush(C("Raised"));
+        if (Motion.Enabled)
+            _pulse.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(750)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        _host.Content = Skeleton(_pulse);
+    }
+
+    private void StopPulse()
+    {
+        // An endless animation left on a dropped brush would keep the render loop awake.
+        _pulse?.BeginAnimation(Brush.OpacityProperty, null);
+        _pulse = null;
+    }
 
     public void StopMonitor()
     {
         _monitor?.Stop();
         _monitor = null;
+        StopPulse();
     }
 
     public void Show(string key)
     {
+        // Only a new page, or one replacing the loading skeleton, plays its entrance:
+        // a refresh of the page in view (a reply, a change applied) must not jump.
+        var entrance = key != _current || _pulse is not null || _host.Content is null;
         StopMonitor();
         _current = key;
         _nav[key].IsChecked = true;
-        _host.Content = key switch
+        var page = key switch
         {
             "home" => HomePage(),
             "ai" => AiPage(),
@@ -153,8 +237,27 @@ public sealed partial class Shell : Grid
             "health" => HealthPage(),
             _ => UndoPage(),
         };
+        _host.Content = page;
         _scroll.ScrollToTop();
-        if (Animate) _host.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
+        if (entrance) Reveal(page);
+    }
+
+    /// <summary>The first blocks of a page rise in one after the other; the rest, below the fold, just appear.</summary>
+    private static void Reveal(UIElement page)
+    {
+        if (!Motion.Enabled) return;
+        if (page is not Panel panel)
+        {
+            Motion.Enter(page);
+            return;
+        }
+        var i = 0;
+        foreach (UIElement child in panel.Children)
+        {
+            if (i == 9) break;
+            Motion.Enter(child, i * 30, 14);
+            i++;
+        }
     }
 
     private void ShowSearch(string query)
@@ -170,7 +273,11 @@ public sealed partial class Shell : Grid
         _scroll.ScrollToTop();
     }
 
-    private void SetStatus(string message) => _status.Text = message;
+    private void SetStatus(string message)
+    {
+        _status.Text = message;
+        Motion.FadeIn(_status);
+    }
 
     public void OnMatchFinished(MatchReport report)
     {
@@ -187,33 +294,37 @@ public sealed partial class Shell : Grid
 
     private FrameworkElement TweakRow(Tweak tweak)
     {
-        var applied = tweak.IsApplied(_state.Sys);
+        var applied = _state.IsApplied(tweak);
         var hasBackup = _state.Engine.CanRevert(tweak.Id);
         var locked = tweak is StartupTweak { Locked: true };
         var userScope = tweak is StartupTweak { ApprovedRoot: RegRoot.HKCU } or IniTweak
             || (tweak is RegistryTweak registry && registry.Edits.All(x => x.Root == RegRoot.HKCU));
         var needsAdmin = !_state.Admin && !userScope;
 
-        var toggle = new CheckBox { Style = (Style)Application.Current.Resources["Switch"], IsChecked = applied };
+        var toggle = Switch(applied);
         // Already in that state without a snapshot: there is no original value to go back to.
         toggle.IsEnabled = !locked && !needsAdmin && (!applied || hasBackup);
         toggle.Click += async (_, _) =>
         {
             toggle.IsEnabled = false;
             var turnOn = toggle.IsChecked == true;
-            var result = await Task.Run(() => turnOn ? _state.Engine.Apply(tweak) : _state.Engine.Revert(tweak.Id));
+            var (result, now) = await Task.Run(() =>
+            {
+                var r = turnOn ? _state.Engine.Apply(tweak) : _state.Engine.Revert(tweak.Id);
+                if (!turnOn && r.Ok && tweak is ScheduledTaskTweak task) task.Disabled = false;
+                return (r, _state.Refresh(tweak));
+            });
             SetStatus(result.Message);
-            if (!turnOn && result.Ok && tweak is ScheduledTaskTweak task) task.Disabled = false;
-            toggle.IsChecked = tweak.IsApplied(_state.Sys);
-            toggle.IsEnabled = toggle.IsChecked != true || _state.Engine.CanRevert(tweak.Id);
+            toggle.IsChecked = now;
+            toggle.IsEnabled = !now || _state.Engine.CanRevert(tweak.Id);
         };
         DockPanel.SetDock(toggle, Dock.Right);
 
         var row = new DockPanel();
         row.Children.Add(toggle);
-        var stack = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 18, 0) };
         var title = new WrapPanel();
-        title.Children.Add(Text(tweak.Title, 14, "Text", true));
+        title.Children.Add(Text(tweak.Title, 14.5, "Text", true).With(t => t.Margin = new Thickness(0, 0, 2, 0)));
         if (tweak.Recommended) title.Children.Add(Pill("conseillé", "Good"));
         if (tweak.Risk != Risk.Sur) title.Children.Add(Pill("à tester", "Warn"));
         if (tweak.Reboot) title.Children.Add(Pill("redémarrage", "Info"));
@@ -221,18 +332,26 @@ public sealed partial class Shell : Grid
         stack.Children.Add(title);
         stack.Children.Add(Text(tweak.Why, 12.5, "Muted").With(t =>
         {
+            t.Margin = new Thickness(0, 4, 0, 0);
+            t.LineHeight = 18;
             t.TextTrimming = TextTrimming.CharacterEllipsis;
             t.MaxHeight = 54;
+            t.ToolTip = tweak.Why;
         }));
         if (tweak.Gain.Length > 0 && tweak is not StartupTweak)
-            stack.Children.Add(Text("Effet : " + tweak.Gain, 12, "Info"));
+        {
+            var gain = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
+            gain.Children.Add(Icon("\uE9D2", 12, "Info").With(i => i.Margin = new Thickness(0, 0, 7, 0)));
+            gain.Children.Add(Text(tweak.Gain, 12, "Info", true));
+            stack.Children.Add(gain);
+        }
         row.Children.Add(stack);
         return Card(row);
     }
 
     private async void ApplyAll(IEnumerable<Tweak> tweaks, string reloadPage, bool onlyRecommended = true)
     {
-        var todo = tweaks.Where(t => (!onlyRecommended || t.Recommended) && !t.IsApplied(_state.Sys)).ToList();
+        var todo = tweaks.Where(t => (!onlyRecommended || t.Recommended) && !_state.IsApplied(t)).ToList();
         if (todo.Count == 0)
         {
             SetStatus("Rien à appliquer.");
@@ -241,9 +360,15 @@ public sealed partial class Shell : Grid
         var summary = string.Join("\n", todo.Take(25).Select(t => "• " + t.Title));
         if (MessageBox.Show($"Appliquer {todo.Count} réglages ?\n\n{summary}\n\nTous sauvegardés, annulables dans l'onglet Historique.", "Shanksito Tweaker", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
             return;
-        var results = await Task.Run(() => todo.Select(_state.Engine.Apply).ToList());
+        SetStatus($"Application de {todo.Count} réglages…");
+        var results = await Task.Run(() => todo.Select(t =>
+        {
+            var result = _state.Engine.Apply(t);
+            _state.Refresh(t);
+            return result;
+        }).ToList());
         var failed = results.Where(r => !r.Ok).ToList();
         Show(reloadPage);
-        SetStatus(failed.Count == 0 ? $"{results.Count} réglages appliqués." : $"{results.Count - failed.Count} appliqués, {failed.Count} en échec : {failed[0].Message}");
+        SetStatus(failed.Count == 0 ? $"{results.Count} réglages appliqués." : $"{results.Count - failed.Count} appliqués, {failed[0].Message}{(failed.Count > 1 ? $" (+{failed.Count - 1} autres échecs)" : "")}");
     }
 }

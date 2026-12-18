@@ -20,10 +20,10 @@ public sealed partial class Shell
         void Check(string label, bool ok, string detail)
         {
             var row = new DockPanel();
-            var mark = Icon(ok ? "" : "", 15, ok ? "Good" : "Warn").With(i => i.Margin = new Thickness(0, 0, 10, 0));
+            var mark = Badge(ok ? "\uE73E" : "\uE7BA", ok ? "Good" : "Warn", 30).With(b => b.Margin = new Thickness(0, 0, 12, 0));
             row.Children.Add(mark);
             row.Children.Add(Line(label, detail));
-            checks.Children.Add(Card(row).With(c => c.Margin = new Thickness(0, 0, 8, 8)));
+            checks.Children.Add(Card(row).With(c => c.Margin = new Thickness(0, 0, 10, 10)));
         }
 
         var (ram, _) = Memory.Status();
@@ -41,7 +41,7 @@ public sealed partial class Shell
         var list = new StackPanel();
         foreach (var app in apps)
         {
-            var box = new CheckBox { Style = (Style)Application.Current.Resources["Switch"], IsChecked = app.Default };
+            CheckBox box = Switch(app.Default);
             boxes.Add((box, app));
             DockPanel.SetDock(box, Dock.Right);
             var row = new DockPanel();
@@ -74,7 +74,7 @@ public sealed partial class Shell
                 GameLauncher.LaunchValorant(client!);
                 SetStatus("Valorant se lance. Bon jeu.");
                 Show("session");
-            }, true);
+            }, true, "\uE768");
             launch.IsEnabled = client is not null;
             buttons.Add(launch);
         }
@@ -86,7 +86,7 @@ public sealed partial class Shell
                 GameLauncher.LaunchFortnite();
                 SetStatus("Fortnite se lance par Epic. Bon jeu.");
                 Show("session");
-            }, true));
+            }, true, "\uE768"));
         }
         if (client is null && !d.FortniteInstalled) page.Children.Add(Text("Aucun jeu trouvé : lance ton jeu toi-même, la surveillance s'active quand même.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
         var reopen = Btn($"Rouvrir mes applis ({_state.ClosedApps.Distinct().Count()})", () =>
@@ -102,11 +102,11 @@ public sealed partial class Shell
             Show("session");
         }));
         buttons.Add(reopen);
-        buttons.Add(Btn("Actualiser", () => Show("session")));
+        buttons.Add(Btn("Actualiser", () => Show("session"), false, "\uE895"));
         page.Children.Add(Toolbar([.. buttons]));
 
         page.Children.Add(Heading("Applis à fermer"));
-        page.Children.Add(Text("Riot, Vanguard, Easy Anti-Cheat et Windows ne sont jamais touchés. Epic reste ouvert quand tu lances Fortnite.", 12.5, "Muted").With(t => t.Margin = new Thickness(0, -4, 0, 8)));
+        page.Children.Add(Text("Riot, Vanguard, Easy Anti-Cheat et Windows ne sont jamais touchés. Epic reste ouvert quand tu lances Fortnite.", 12.5, "Muted").With(t => t.Margin = new Thickness(0, -2, 0, 10)));
         if (apps.Count == 0) page.Children.Add(Text("Aucune appli connue en fond.", 13, "Muted"));
         page.Children.Add(list);
 
@@ -118,10 +118,24 @@ public sealed partial class Shell
     private static Border MatchCard(MatchReport m)
     {
         var stack = new StackPanel();
-        stack.Children.Add(Text($"{m.Game} · {m.Start:dd/MM à HH:mm} · {m.Minutes:0} min", 14, "Text", true));
-        stack.Children.Add(Text($"GPU {m.AvgTemp:0} °C (max {m.MaxTemp:0}) · charge {m.AvgUtil:0} % · {m.AvgClock:0} MHz · {m.AvgPower:0} W", 12.5, "Muted"));
-        stack.Children.Add(Text($"Ping internet {m.PingAvg:0} ms (max {m.PingMax:0}) · {m.Spikes} pics · perte {m.LossPct:0.#} %", 12.5, "Muted"));
-        stack.Children.Add(Text(m.Verdict, 13, "Text").With(t => t.Margin = new Thickness(0, 4, 0, 0)));
+        var head = new WrapPanel();
+        head.Children.Add(Display(m.Game, 17));
+        head.Children.Add(Pill($"{m.Minutes:0} min", "Info"));
+        head.Children.Add(Text($"{m.Start:dd/MM à HH:mm}", 12, "Faint").With(t => t.Margin = new Thickness(10, 3, 0, 0)));
+        stack.Children.Add(head);
+        var stats = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        void Stat(string glyph, string text)
+        {
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 4) };
+            item.Children.Add(Icon(glyph, 13, "Accent").With(i => i.Margin = new Thickness(0, 0, 7, 0)));
+            item.Children.Add(Text(text, 12.5, "Muted"));
+            stats.Children.Add(item);
+        }
+        Stat("\uE9CA", $"GPU {m.AvgTemp:0} °C, max {m.MaxTemp:0}");
+        Stat("\uE9D9", $"charge {m.AvgUtil:0} % · {m.AvgClock:0} MHz · {m.AvgPower:0} W");
+        Stat("\uE839", $"ping {m.PingAvg:0} ms, max {m.PingMax:0} · {m.Spikes} pics · perte {m.LossPct:0.#} %");
+        stack.Children.Add(stats);
+        stack.Children.Add(Text(m.Verdict, 13, "Text").With(t => t.Margin = new Thickness(0, 6, 0, 0)));
         return Card(stack);
     }
 
@@ -129,7 +143,7 @@ public sealed partial class Shell
     {
         var v = _state.Data.Valo;
         var page = W.Page("Réglages Valorant", "Ces réglages sont synchronisés par Riot : ils se changent dans le jeu, jamais dans un fichier. Règle, quitte le jeu, puis clique Analyser.");
-        page.Children.Add(Toolbar(Btn("Analyser", () => Rescan("valorant"), true)));
+        page.Children.Add(Toolbar(Btn("Analyser", () => Rescan("valorant"), true, "\uE895")));
 
         void Check(string label, string want, string? seen, bool? ok) => page.Children.Add(SettingRow(label, want, seen, ok));
 
@@ -163,15 +177,16 @@ public sealed partial class Shell
     private static Border SettingRow(string label, string want, string? seen, bool? ok)
     {
         var row = new DockPanel();
-        var (mark, color) = ok switch { true => ("OK", "Good"), false => ("À changer", "Accent"), _ => ("À vérifier", "Muted") };
-        var tag = Text(mark, 12.5, color, true).With(t =>
+        var (mark, color, glyph) = ok switch
         {
-            t.Margin = new Thickness(16, 0, 0, 0);
-            t.VerticalAlignment = VerticalAlignment.Center;
-            t.TextWrapping = TextWrapping.NoWrap;
-        });
+            true => ("OK", "Good", "\uE73E"),
+            false => ("À changer", "Accent", "\uE7BA"),
+            _ => ("À vérifier", "Muted", "\uE946"),
+        };
+        var tag = Pill(mark, color).With(p => p.Margin = new Thickness(16, 0, 0, 0));
         DockPanel.SetDock(tag, Dock.Right);
         row.Children.Add(tag);
+        row.Children.Add(Badge(glyph, color, 30).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
         row.Children.Add(Line(label, seen is null ? want : $"{want}  ·  détecté : {seen}"));
         return Card(row);
     }
@@ -183,8 +198,8 @@ public sealed partial class Shell
         var page = W.Page("Réglages Fortnite", "Fortnite range ses réglages vidéo dans un fichier sur ce PC : Shanksito Tweaker peut les changer quand le jeu est fermé. Chaque changement est sauvegardé et annulable dans Historique.");
         var running = FortniteFiles.Running();
         page.Children.Add(Toolbar(
-            Btn("Appliquer les conseillés", () => ApplyAll(d.FortniteTweaks, "fortnite"), true).With(b => b.IsEnabled = f.Found && !running),
-            Btn("Analyser", () => Rescan("fortnite"))));
+            Btn("Appliquer les conseillés", () => ApplyAll(d.FortniteTweaks, "fortnite"), true, "\uE73E").With(b => b.IsEnabled = f.Found && !running),
+            Btn("Analyser", () => Rescan("fortnite"), false, "\uE895")));
         if (running)
             page.Children.Add(Text("Fortnite est ouvert : ferme-le avant de changer ses réglages, sinon il les écrase en quittant.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
         if (!f.Found)
@@ -232,7 +247,7 @@ public sealed partial class Shell
     {
         var data = _state.Data;
         var page = W.Page("Performances", "Mesuré par Valorant lui-même à chaque round. Les traits pointillés marquent une session où tes réglages ont changé.");
-        page.Children.Add(Toolbar(Btn("Analyser les logs", () => Rescan("perf"), true)));
+        page.Children.Add(Toolbar(Btn("Analyser les logs", () => Rescan("perf"), true, "\uE895")));
 
         var sessions = data.Sessions.TakeLast(14).ToList();
         if (sessions.Count == 0)
@@ -243,10 +258,10 @@ public sealed partial class Shell
         {
             var journal = Journal.Read();
             var chart = new StackPanel();
-            chart.Children.Add(Text("FPS moyens par session", 14, "Text", true));
+            chart.Children.Add(Label("FPS moyens par session · Valorant").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
             chart.Children.Add(new LineChart
             {
-                Height = 170,
+                Height = 190,
                 Values = sessions.Select(s => s.AvgFps).ToList(),
                 Labels = sessions.Select(s => s.Start.ToString("dd/MM")).ToList(),
                 Marks = Journal.ChangedSessions(sessions, journal),
@@ -267,23 +282,23 @@ public sealed partial class Shell
         page.Children.Add(Heading("GPU en direct"));
         page.Children.Add(Text("Enregistre pendant une partie pour savoir si ça bloque côté GPU, CPU ou chaleur. Passe par nvidia-smi, rien n'approche le jeu.", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 10)));
         var live = new UniformGrid { Columns = 5 };
-        var temp = Text("-", 22, "Text", true);
-        var util = Text("-", 22, "Text", true);
-        var clock = Text("-", 22, "Text", true);
-        var power = Text("-", 22, "Text", true);
-        var vram = Text("-", 22, "Text", true);
+        var temp = Display("-", 26);
+        var util = Display("-", 26);
+        var clock = Display("-", 26);
+        var power = Display("-", 26);
+        var vram = Display("-", 26);
         foreach (var (label, value) in new[] { ("Température", temp), ("Charge", util), ("Fréquence", clock), ("Puissance", power), ("VRAM", vram) })
         {
             var stack = new StackPanel();
-            stack.Children.Add(Text(label, 12, "Muted"));
-            stack.Children.Add(value);
-            live.Children.Add(Card(stack).With(c => c.Margin = new Thickness(0, 0, 8, 8)));
+            stack.Children.Add(Label(label));
+            stack.Children.Add(value.With(v => v.Margin = new Thickness(0, 6, 0, 0)));
+            live.Children.Add(Card(stack).With(c => c.Margin = new Thickness(0, 0, 10, 10)));
         }
         page.Children.Add(live);
         var limiter = Text("Bridage actif : -", 12.5, "Muted");
         page.Children.Add(limiter);
         var verdict = Text("", 13.5, "Text", true).With(t => t.Margin = new Thickness(0, 10, 0, 0));
-        var record = new Button { Content = "Enregistrer", Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var record = new Button { Content = "Enregistrer", Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         record.Click += (_, _) =>
         {
             if (_recording is null)
@@ -351,7 +366,7 @@ public sealed partial class Shell
         page.Children.Add(row);
 
         var bars = new StackPanel();
-        bars.Children.Add(Text("Répartition des images", 14, "Text", true));
+        bars.Children.Add(Label("Répartition des images"));
         void Bar(string label, double under120, double to144, double over240)
         {
             bars.Children.Add(Text(label, 12, "Muted").With(t => t.Margin = new Thickness(0, 8, 0, 3)));

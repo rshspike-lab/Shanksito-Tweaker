@@ -35,7 +35,7 @@ public sealed partial class Shell
             return page;
         }
 
-        var analyse = Btn("Analyser mon PC", () => SendAi(ShanksitoAi.AnalysePrompt), true);
+        var analyse = Btn("Analyser mon PC", () => SendAi(ShanksitoAi.AnalysePrompt), true, "\uE9D9");
         var reset = Btn("Nouvelle conversation", () =>
         {
             _state.Chat.Clear();
@@ -51,14 +51,23 @@ public sealed partial class Shell
         reset.IsEnabled = !busy;
         models.IsEnabled = !busy;
         page.Children.Add(Toolbar(analyse, reset, models));
-        page.Children.Add(Text($"Modèle : {current.Name} ({current.Tag})", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 10)));
+        page.Children.Add(new WrapPanel { Margin = new Thickness(0, 0, 0, 8), Children = { Chip("\uE99A", $"{current.Name} · {current.Tag}"), Chip("\uE7EF", "Local, rien ne part sur internet") } });
 
         if (_state.Chat.Count == 0)
-            page.Children.Add(Card(Text("Salut, je suis Shanksito AI. Demande-moi d'analyser ton PC, ou dis-moi ce que tu veux changer : « coupe Discord au démarrage », « pourquoi j'ai des chutes de FPS ? », « teste mon ping ».", 13.5), "Info"));
+        {
+            var hello = new StackPanel();
+            hello.Children.Add(Display("Salut, je suis Shanksito AI.", 18).With(t => t.Margin = new Thickness(0, 0, 0, 6)));
+            hello.Children.Add(Text("Demande-moi d'analyser ton PC, ou dis-moi ce que tu veux changer. Par exemple :", 13.5, "Muted"));
+            var ideas = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            foreach (var idea in new[] { "Coupe Discord au démarrage", "Pourquoi j'ai des chutes de FPS ?", "Teste mon ping" })
+                ideas.Children.Add(Btn(idea, () => SendAi(idea), false, "\uE72A").With(b => b.IsEnabled = !busy));
+            hello.Children.Add(ideas);
+            page.Children.Add(Card(hello, "Info"));
+        }
         foreach (var entry in _state.Chat) page.Children.Add(Bubble(entry));
 
-        var question = new TextBox { Height = 38, VerticalContentAlignment = VerticalAlignment.Center, IsEnabled = !busy };
-        var send = Btn("Envoyer", () => { });
+        var question = new TextBox { Height = 44, IsEnabled = !busy };
+        var send = Btn("Envoyer", () => { }, true, "\uE724");
         send.Margin = new Thickness(8, 0, 0, 0);
         send.IsEnabled = !busy;
         void Submit()
@@ -80,7 +89,17 @@ public sealed partial class Shell
             DockPanel.SetDock(stop, Dock.Right);
             row.Children.Add(stop);
         }
-        row.Children.Add(question);
+        var field = new Grid();
+        var hint = Text(busy ? "Shanksito AI écrit…" : "Écris ta question, puis Entrée", 13.5, "Faint").With(t =>
+        {
+            t.IsHitTestVisible = false;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(14, 0, 0, 0);
+        });
+        question.TextChanged += (_, _) => hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        field.Children.Add(question);
+        field.Children.Add(hint);
+        row.Children.Add(field);
         page.Children.Add(row);
         return page;
     }
@@ -172,11 +191,39 @@ public sealed partial class Shell
 
     private Border Bubble(ChatEntry entry)
     {
-        if (entry.Role == "note") return Card(Text(entry.Text, 13, "Muted"));
+        if (entry.Role == "note")
+        {
+            var note = new DockPanel();
+            note.Children.Add(Badge("\uE839", "Info", 28).With(b => b.Margin = new Thickness(0, 0, 12, 0)));
+            note.Children.Add(Text(entry.Text, 13, "Muted").With(t => t.VerticalAlignment = VerticalAlignment.Center));
+            return Card(note);
+        }
         var mine = entry.Role == "user";
+        if (mine)
+        {
+            // Your own messages sit on the right, like in any chat.
+            return new Border
+            {
+                Background = Tint("Accent", 0x22), BorderBrush = Tint("Accent", 0x44), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14, 14, 4, 14), Padding = new Thickness(16, 11, 16, 12), Margin = new Thickness(80, 0, 0, 10),
+                HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 640,
+                Child = Text(entry.Text, 13.5),
+            };
+        }
         var stack = new StackPanel();
-        stack.Children.Add(Text(mine ? "Toi" : "Shanksito AI", 12, mine ? "Muted" : "Accent", true).With(t => t.Margin = new Thickness(0, 0, 0, 3)));
-        var body = Text(entry.Text, 13.5);
+        var who = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        who.Children.Add(new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new CornerRadius(7), Background = B("AccentGradient"), Margin = new Thickness(0, 0, 8, 0),
+            Child = Icon("\uE99A", 12).With(i =>
+            {
+                i.Foreground = System.Windows.Media.Brushes.White;
+                i.HorizontalAlignment = HorizontalAlignment.Center;
+            }),
+        });
+        who.Children.Add(Label("Shanksito AI", "Text", 12).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        stack.Children.Add(who);
+        var body = Text(entry.Text, 13.5).With(t => t.LineHeight = 21);
         if (entry.Live) _aiBubble = body;
         stack.Children.Add(body);
 
@@ -186,7 +233,7 @@ public sealed partial class Shell
             var actions = reply.Actions.Where(a => known.ContainsKey(a.TweakId)).ToList();
             if (actions.Count > 0)
             {
-                stack.Children.Add(Text("Je propose, tu confirmes :", 12.5, "Muted", true).With(t => t.Margin = new Thickness(0, 10, 0, 6)));
+                stack.Children.Add(Label("Je propose, tu confirmes").With(t => t.Margin = new Thickness(0, 14, 0, 8)));
                 foreach (var action in actions)
                 {
                     stack.Children.Add(Text(action.Why, 12.5).With(t => t.Margin = new Thickness(2, 2, 0, 4)));
@@ -197,20 +244,24 @@ public sealed partial class Shell
             }
             if (reply.Manual.Count > 0)
             {
-                stack.Children.Add(Text("À faire à la main :", 12.5, "Muted", true).With(t => t.Margin = new Thickness(0, 10, 0, 6)));
+                stack.Children.Add(Label("À faire à la main").With(t => t.Margin = new Thickness(0, 14, 0, 8)));
                 foreach (var step in reply.Manual) stack.Children.Add(Line(step.Title, step.How).With(s => s.Margin = new Thickness(0, 0, 0, 6)));
             }
             var pages = reply.Pages.Select(key => Pages.FirstOrDefault(p => p.Key == key)).Where(p => p.Key is not null).ToList();
             if (pages.Count > 0)
             {
                 var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                foreach (var target in pages) bar.Children.Add(Btn(target.Label, () => Show(target.Key)));
+                foreach (var target in pages) bar.Children.Add(Btn(target.Label, () => Show(target.Key), false, target.Icon));
                 stack.Children.Add(bar);
             }
             if (reply.WordsPerSecond > 0)
-                stack.Children.Add(Text($"{reply.WordsPerSecond:0} tokens/s", 11, "Muted").With(t => t.Margin = new Thickness(0, 6, 0, 0)));
+                stack.Children.Add(Label($"{reply.WordsPerSecond:0} tokens/s", "Faint", 10.5).With(t => t.Margin = new Thickness(0, 8, 0, 0)));
         }
-        return Card(stack, mine ? null : "Accent");
+        return Card(stack).With(c =>
+        {
+            c.CornerRadius = new CornerRadius(14, 14, 14, 4);
+            c.Margin = new Thickness(0, 0, 60, 10);
+        });
     }
 
     private async void SendAi(string question)
