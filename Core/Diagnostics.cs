@@ -11,6 +11,9 @@ public sealed record Finding(Severity Severity, string Title, string Detail, int
 public sealed class ScanData
 {
     public ValoConfig Valo = new();
+    public FortniteConfig Fortnite = new();
+    public bool FortniteInstalled;
+    public List<Tweak> FortniteTweaks = [];
     public List<PerfSession> Sessions = [];
     public List<DisplayInfo> Displays = [];
     public GpuSample? Gpu;
@@ -43,7 +46,7 @@ public sealed class ScanData
 
     public bool HasNvidia => GpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
 
-    public IEnumerable<Tweak> AllTweaks => Windows.Concat(Network).Concat(Startup).Concat(Services).Concat(Tasks);
+    public IEnumerable<Tweak> AllTweaks => Windows.Concat(FortniteTweaks).Concat(Network).Concat(Startup).Concat(Services).Concat(Tasks);
 
     /// <summary>Screen VALORANT is configured on, falling back to the primary one.</summary>
     public DisplayInfo? GameDisplay =>
@@ -95,9 +98,13 @@ public static class Diagnostics
         data.Hvci = s.RegGet(RegRoot.HKLM,
             @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") is 1;
         var exe = ValorantFiles.GameExe();
+        var fortniteExe = FortniteFiles.GameExe();
+        data.Fortnite = FortniteFiles.Load();
+        data.FortniteInstalled = fortniteExe is not null;
+        data.FortniteTweaks = Catalog.Fortnite(data.Fortnite, data.GameDisplay?.Max ?? 0);
         data.Net = Network.Active(s);
-        data.Windows = Catalog.Windows(exe);
-        data.Network = Catalog.Network(data.Net, exe);
+        data.Windows = Catalog.Windows(exe, fortniteExe);
+        data.Network = Catalog.Network(data.Net, exe, fortniteExe);
         data.Startup = Catalog.Startup(s);
         data.Services = Catalog.Services(s);
         data.Tasks = Catalog.Tasks(s);
@@ -114,8 +121,21 @@ public static class Diagnostics
         var f = new List<Finding>();
         var last = d.Sessions.LastOrDefault();
 
-        if (!d.Valo.Found)
-            f.Add(new Finding(Severity.Info, "Valorant introuvable", "Lance le jeu une fois : ses réglages et ses mesures apparaîtront ici."));
+        if (!d.Valo.Found && !d.Fortnite.Found)
+            f.Add(new Finding(Severity.Info, "Aucun jeu trouvé", "Lance Valorant ou Fortnite une fois : ses réglages et ses mesures apparaîtront ici."));
+
+        var hz = d.GameDisplay?.Max ?? 0;
+        if (d.Fortnite.FrameRateLimit is double fnCap && fnCap > 0 && hz > 0 && fnCap < hz - 0.5)
+        {
+            var low = fnCap <= 144;
+            f.Add(new Finding(low ? Severity.Critique : Severity.Attention, $"Fortnite limité à {fnCap:0} FPS",
+                $"Ton écran affiche {hz} images par seconde : la limite en coupe une partie. Monte-la à {hz} dans Réglages Fortnite.",
+                low ? 25 : 10, "fortnite"));
+        }
+
+        if (d.Fortnite.Found && !d.Fortnite.PerformanceMode)
+            f.Add(new Finding(Severity.Attention, $"Fortnite en rendu {d.Fortnite.RenderLabel}",
+                "Le mode Performance est le rendu des joueurs compétitifs : c'est le plus gros gain de FPS du jeu, surtout quand le CPU limite.", 10, "fortnite"));
 
         if (d.Valo.LimitAlways == true && d.Valo.MaxAlways is { } cap)
         {
@@ -213,6 +233,8 @@ public static class Diagnostics
             b.AppendLine("Aucune partie mesurée pour l'instant.");
         }
         if (cap is null) b.AppendLine("Limite de FPS du jeu : aucune.");
+        if (d.Fortnite.Found)
+            b.AppendLine($"Fortnite : rendu {d.Fortnite.RenderLabel}, limite {(d.Fortnite.FrameRateLimit is double fn && fn > 0 ? $"{fn:0} FPS" : "aucune")}. Ses FPS ne sont pas mesurés par l'app.");
         if (d.GameDisplay is { } screen) b.AppendLine($"Écran de jeu : {screen.Current} Hz sur {screen.Max} Hz possibles.");
         if (d.Matches.FirstOrDefault() is { } match) b.AppendLine($"GPU en partie : {match.AvgTemp:0} °C, max {match.MaxTemp:0} °C, bridage thermique {match.ThermalPct:0} % du temps.");
     }
@@ -249,6 +271,8 @@ public static class Diagnostics
         foreach (var x in d.Displays)
             b.AppendLine($"{x.Device} {x.Model} primary={x.Primary} {x.Width}x{x.Height}@{x.Current} rates={string.Join(",", x.Rates)}");
         b.AppendLine($"game display={d.GameDisplay?.Model} valo monitor={d.Valo.Monitor} res={d.Valo.Resolution} vsync={d.Valo.VSync} fs={d.Valo.FullscreenMode} cap={(d.Valo.LimitAlways == true ? d.Valo.MaxAlways : null)}");
+        if (d.Fortnite.Found)
+            b.AppendLine($"fortnite installed={d.FortniteInstalled} render={d.Fortnite.RenderLabel} res={d.Fortnite.Resolution} vsync={d.Fortnite.VSync} fs={d.Fortnite.FullscreenMode} cap={d.Fortnite.FrameRateLimit}");
         b.AppendLine("== SESSIONS");
         foreach (var x in d.Sessions.TakeLast(sessions))
             b.AppendLine(string.Format(fr, "{0:dd/MM HH:mm} rounds={1} fps={2:0} <120={3:0}% <144={4:0}% >240={5:0.0}% work={6:0.0}ms gpu={7:0.0}ms syscpu={8:0}% ram={9:0}%",

@@ -153,7 +153,7 @@ public partial class App : Application
     {
         MatchReport? report = null;
         using var done = new ManualResetEventSlim();
-        using var watcher = new GameWatcher(new RealSystem(), r => { report = r; done.Set(); }) { ProcessName = "PING", PollSeconds = 1, MinMinutes = 0 };
+        using var watcher = new GameWatcher(new RealSystem(), r => { report = r; done.Set(); }) { ProcessNames = ["PING"], PollSeconds = 1, MinMinutes = 0 };
         watcher.Start();
         using var standIn = Process.Start(new ProcessStartInfo("ping", "-n 7 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
         var finished = done.Wait(TimeSpan.FromSeconds(20));

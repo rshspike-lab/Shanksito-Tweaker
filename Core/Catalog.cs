@@ -14,7 +14,14 @@ public static class Catalog
     private static RegEdit Dword(RegRoot root, string path, string name, int value) =>
         new(root, path, name, value, RegistryValueKind.DWord);
 
-    public static List<Tweak> Windows(string? valorantExe)
+    /// <summary>Games with their own per-exe tweaks. The ids keep the Valorant ones from 1.0, so their backups still match.</summary>
+    private static IEnumerable<(string Key, string Label, string Exe)> Games(string? valorantExe, string? fortniteExe)
+    {
+        if (valorantExe is not null) yield return ("valorant", "Valorant", valorantExe);
+        if (fortniteExe is not null) yield return ("fortnite", "Fortnite", fortniteExe);
+    }
+
+    public static List<Tweak> Windows(string? valorantExe, string? fortniteExe = null)
     {
         var list = new List<Tweak>
         {
@@ -107,23 +114,65 @@ public static class Catalog
                 Edits = [Dword(RegRoot.HKLM, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)],
             },
         ]);
-        if (valorantExe is not null)
+        var at = 1;
+        foreach (var (key, label, exe) in Games(valorantExe, fortniteExe))
         {
             list.Add(new RegistryTweak
             {
-                Id = "fso_off_valorant", Group = "Performance", Title = "Couper les optimisations plein écran de Valorant",
+                Id = $"fso_off_{key}", Group = "Performance", Title = $"Couper les optimisations plein écran de {label}",
                 Why = "Résultat variable : parfois moins de latence, parfois rien. Aucun fichier du jeu n'est modifié. À comparer dans Perf.",
                 Gain = "-1 à +2 %", Risk = Risk.Moyen,
-                Edits = [new RegEdit(RegRoot.HKCU, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", valorantExe, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE", RegistryValueKind.String)],
+                Edits = [new RegEdit(RegRoot.HKCU, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", exe, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE", RegistryValueKind.String)],
             });
-            list.Insert(1, new RegistryTweak
+            list.Insert(at++, new RegistryTweak
             {
-                Id = "gpu_pref_valorant", Group = "Performance", Title = "Forcer le GPU dédié pour Valorant",
-                Why = "Empêche Windows de lancer le jeu sur le GPU Intel, par exemple après une mise à jour.",
+                Id = $"gpu_pref_{key}", Group = "Performance", Title = $"Forcer le GPU dédié pour {label}",
+                Why = "Empêche Windows de lancer le jeu sur le GPU intégré, par exemple après une mise à jour.",
                 Gain = "Assurance", Recommended = true,
-                Edits = [new RegEdit(RegRoot.HKCU, GpuPrefs, valorantExe, "GpuPreference=2;", RegistryValueKind.String)],
+                Edits = [new RegEdit(RegRoot.HKCU, GpuPrefs, exe, "GpuPreference=2;", RegistryValueKind.String)],
             });
         }
+        return list;
+    }
+
+    /// <summary>Video settings of Fortnite, written in its own file while the game is closed. Reflex and replays are not in it: those stay in game.</summary>
+    public static List<Tweak> Fortnite(FortniteConfig config, int screenHz)
+    {
+        if (!config.Found) return [];
+        const string main = FortniteFiles.MainSection;
+        const string sg = FortniteFiles.Scalability;
+        const string rhi = FortniteFiles.RhiSection;
+        IniTweak Make(string id, string title, string why, string gain, bool recommended, params IniEdit[] edits) => new()
+        {
+            Id = id, Group = "Fortnite", Title = title, Why = why + " Jeu fermé, actif au prochain lancement.",
+            Gain = gain, Recommended = recommended, File = config.File, Edits = edits,
+        };
+
+        var list = new List<Tweak>
+        {
+            Make("fn_performance_mode", "Mode de rendu Performance",
+                "Le rendu le plus léger de Fortnite, celui des joueurs compétitifs : graphismes simplifiés, beaucoup moins de travail pour le CPU et le GPU.",
+                "Le plus gros gain de FPS du jeu", true,
+                new(rhi, "PreferredRHI", "dx11"), new(rhi, "PreferredFeatureLevel", "es31")),
+        };
+        if (screenHz >= 60)
+            list.Add(Make("fn_fps_cap", $"Limite de FPS à {screenHz}",
+                $"Calée sur ton écran {screenHz} Hz : des images plus régulières et un PC moins chaud qu'en illimité, pour la même fluidité affichée. Avec Reflex, la latence reste basse.",
+                "FPS plus stables", screenHz >= 144,
+                new IniEdit(main, "FrameRateLimit", $"{screenHz}.000000")));
+        list.Add(Make("fn_fullscreen", "Plein écran exclusif",
+            "Le jeu prend l'écran pour lui seul au lieu de passer par le bureau Windows : moins de latence qu'en fenêtré plein écran.",
+            "Latence plus basse", true,
+            new(main, "PreferredFullscreenMode", "0"), new(main, "LastConfirmedFullscreenMode", "0")));
+        list.Add(Make("fn_vsync_off", "Couper la V-Sync",
+            "La synchronisation verticale ajoute plusieurs images de latence. La limite de FPS fait mieux.",
+            "Latence plus basse", true,
+            new IniEdit(main, "bUseVSync", "False")));
+        list.Add(Make("fn_light_effects", "Ombres, effets et herbe au minimum",
+            "Ombres, post-traitement, effets et végétation au plus bas, herbe et flou de mouvement cachés. Rien d'utile pour viser, et ça soulage le PC dans les fights.",
+            "Plus de FPS en combat", true,
+            new(sg, "sg.ShadowQuality", "0"), new(sg, "sg.PostProcessQuality", "0"), new(sg, "sg.EffectsQuality", "0"),
+            new(sg, "sg.FoliageQuality", "0"), new(main, "bShowGrass", "False"), new(main, "bMotionBlur", "False")));
         return list;
     }
 
@@ -153,7 +202,7 @@ public static class Catalog
 
     // Hardware control, audio and shell helpers break visibly when disabled, so they are never listed.
     private static readonly Regex TaskHidden = new(
-        "asus|armoury|rtkaud|realtek|createexplorershell|riot|vanguard|nvidia|nvdriver|nvprofile|nvnode|nvbattery|nvtm|intel|amd|radeon|msi|dragon ?center|lenovo|legion|vantage|omen|\\bhp\\b|dell|alienware|acer|predator|logi|corsair|icue",
+        "asus|armoury|rtkaud|realtek|createexplorershell|riot|vanguard|epic|easyanticheat|nvidia|nvdriver|nvprofile|nvnode|nvbattery|nvtm|intel|amd|radeon|msi|dragon ?center|lenovo|legion|vantage|omen|\\bhp\\b|dell|alienware|acer|predator|logi|corsair|icue",
         RegexOptions.IgnoreCase);
 
     public static List<Tweak> Tasks(ISystemApi s)
@@ -197,7 +246,7 @@ public static class Catalog
     private static string ShortTaskName(string name) =>
         Regex.Replace(name, @"(User)?S-1-5-[\d-]+.*$|[_ ]?\{[0-9A-Fa-f-]+\}.*$", "").Trim();
 
-    public static List<Tweak> Network(NetInfo? net, string? valorantExe)
+    public static List<Tweak> Network(NetInfo? net, string? valorantExe, string? fortniteExe = null)
     {
         var list = new List<Tweak>();
         if (net is null) return list;
@@ -229,17 +278,19 @@ public static class Catalog
         ];
         list.AddRange(adapter.OfType<AdapterTweak>());
 
-        if (valorantExe is not null)
+        foreach (var (key, label, path) in Games(valorantExe, fortniteExe))
         {
-            var exe = Path.GetFileName(valorantExe);
+            var exe = Path.GetFileName(path);
+            // Policy name from 1.0 kept for Valorant, so an existing policy is still found and removed.
+            var policy = key == "valorant" ? "FpsForgeValorant" : "ShanksitoFortnite";
             list.Add(new CommandTweak
             {
-                Id = "net_qos_valorant", Group = "Priorité", Title = "Marquer le trafic Valorant comme prioritaire",
+                Id = $"net_qos_{key}", Group = "Priorité", Title = $"Marquer le trafic {label} comme prioritaire",
                 Why = "Pose une étiquette DSCP sur les paquets du jeu. Ça n'aide que si ta box applique la QoS, et les opérateurs l'ignorent au-delà.",
                 Gain = "Seulement si la box gère la QoS", Risk = Risk.Moyen,
-                Detect = "if (Get-NetQosPolicy -Name FpsForgeValorant -ErrorAction SilentlyContinue) { 'YES' } else { 'NO' }",
-                Enable = $"New-NetQosPolicy -Name FpsForgeValorant -AppPathNameMatchCondition '{exe}' -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null",
-                Disable = "Remove-NetQosPolicy -Name FpsForgeValorant -Confirm:$false",
+                Detect = $"if (Get-NetQosPolicy -Name {policy} -ErrorAction SilentlyContinue) {{ 'YES' }} else {{ 'NO' }}",
+                Enable = $"New-NetQosPolicy -Name {policy} -AppPathNameMatchCondition '{exe}' -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null",
+                Disable = $"Remove-NetQosPolicy -Name {policy} -Confirm:$false",
             });
         }
 
@@ -249,7 +300,7 @@ public static class Catalog
             list.Add(new RegistryTweak
             {
                 Id = "net_nagle_off", Group = "Priorité", Title = "Couper l'algorithme de Nagle",
-                Why = "Tweak célèbre, mais il ne touche que le TCP. Valorant joue en UDP : aucun effet sur le ping en partie, seulement les menus.",
+                Why = "Tweak célèbre, mais il ne touche que le TCP. Valorant et Fortnite jouent en UDP : aucun effet sur le ping en partie, seulement les menus.",
                 Gain = "0 en partie", Reboot = true, Risk = Risk.Moyen,
                 Edits = [Dword(RegRoot.HKLM, path, "TcpAckFrequency", 1), Dword(RegRoot.HKLM, path, "TCPNoDelay", 1)],
             });
@@ -276,7 +327,7 @@ public static class Catalog
         "overwolf|medal|razer|cortex|epic|eadm|steam|lunar|roblox|docker|voicemod|voice\\.ai|discord|lghub|steelseries|megasync|brave|onenote|netlimiter|adobe|ccxprocess",
         RegexOptions.IgnoreCase);
 
-    private static readonly Regex NeverDisable = new("securityhealth|vanguard|vgtray", RegexOptions.IgnoreCase);
+    private static readonly Regex NeverDisable = new("securityhealth|vanguard|vgtray|easyanticheat", RegexOptions.IgnoreCase);
 
     private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

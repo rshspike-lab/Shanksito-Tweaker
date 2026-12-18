@@ -27,8 +27,16 @@ public sealed partial class Shell
         var tiles = new UniformGrid { Columns = 2 };
         var last = d.Sessions.LastOrDefault();
         tiles.Children.Add(Tile("FPS moyens en partie", last is null ? "n/a" : $"{last.AvgFps:0}", "Text", last is null ? null : $"le {last.Start:dd/MM à HH:mm}"));
-        var capped = d.Valo.LimitAlways == true;
-        tiles.Children.Add(Tile("Limite Valorant", capped ? $"{d.Valo.MaxAlways:0} FPS" : "Aucune", capped && d.Valo.MaxAlways <= 144 ? "Accent" : "Good"));
+        if (!d.Valo.Found && d.Fortnite.Found)
+        {
+            var fn = d.Fortnite.FrameRateLimit ?? 0;
+            tiles.Children.Add(Tile("Limite Fortnite", fn > 0 ? $"{fn:0} FPS" : "Aucune", fn is > 0 and <= 144 ? "Accent" : "Good", $"rendu {d.Fortnite.RenderLabel}"));
+        }
+        else
+        {
+            var capped = d.Valo.LimitAlways == true;
+            tiles.Children.Add(Tile("Limite Valorant", capped ? $"{d.Valo.MaxAlways:0} FPS" : "Aucune", capped && d.Valo.MaxAlways <= 144 ? "Accent" : "Good"));
+        }
         var screen = d.GameDisplay;
         tiles.Children.Add(Tile("Écran de jeu", screen is null ? "n/a" : $"{screen.Current} / {screen.Max} Hz", screen is not null && screen.Current < screen.Max ? "Accent" : "Good"));
         tiles.Children.Add(Tile("Température GPU", d.Gpu is null ? "n/a" : $"{d.Gpu.Temp:0} °C", d.Gpu is { Temp: >= 70, Util: < 15 } ? "Warn" : "Good", d.Gpu is null ? null : $"charge {d.Gpu.Util:0} %"));
@@ -38,7 +46,7 @@ public sealed partial class Shell
 
         page.Children.Add(Toolbar(
             Btn("Session de jeu", () => Show("session"), true),
-            Btn("Appliquer tout le conseillé", () => ApplyAll(d.Windows.Concat(d.Network).Concat(d.Services).Concat(d.Tasks).Concat(d.Startup), "home")).With(b => b.IsEnabled = _state.Admin),
+            Btn("Appliquer tout le conseillé", () => ApplyAll(d.Windows.Concat(d.FortniteTweaks).Concat(d.Network).Concat(d.Services).Concat(d.Tasks).Concat(d.Startup), "home")).With(b => b.IsEnabled = _state.Admin),
             Btn("Analyser", () => Rescan("home")),
             Btn("Copier le rapport", CopyReport)));
 

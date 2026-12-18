@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using ShanksitoTweaker.Core;
 using Microsoft.Win32;
@@ -467,7 +469,7 @@ public static class SelfTest
 
         var amd = new ScanData { DiskFreePct = 50, GpuName = "AMD Radeon RX 6600" };
         Check("other pc: AMD is not NVIDIA", !amd.HasNvidia);
-        Check("other pc: missing game explained", Diagnostics.BuildFindings(amd, sys).Any(f => f.Title == "Valorant introuvable"));
+        Check("other pc: missing game explained", Diagnostics.BuildFindings(amd, sys).Any(f => f.Title == "Aucun jeu trouvé"));
         sys.RegSet(RegRoot.HKLM, @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000", "DriverDesc", "AMD Radeon(TM) Graphics", RegistryValueKind.String);
         sys.RegSet(RegRoot.HKLM, @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001", "DriverDesc", "AMD Radeon RX 6600", RegistryValueKind.String);
         Check("other pc: dedicated AMD preferred", Gpu.Name(sys) == "AMD Radeon RX 6600");
@@ -593,6 +595,103 @@ public static class SelfTest
         Directory.Delete(dir, true);
     }
 
+    /// <summary>Real file writes, but only in a scratch folder: the game's own settings file is never opened.</summary>
+    private static void Fortnite()
+    {
+        var dir = Directory.CreateTempSubdirectory("shanksito-fn").FullName;
+        var file = Path.Combine(dir, "GameUserSettings.ini");
+        const string original = ";METADATA=(Diff=true, UseCommands=true)\r\n[/Script/FortniteGame.FortGameUserSettings]\r\nbShowGrass=True\r\nbUseVSync=True\r\n"
+            + "ResolutionSizeX=1920\r\nResolutionSizeY=1080\r\nLastConfirmedFullscreenMode=1\r\nPreferredFullscreenMode=1\r\nFrameRateLimit=160.000000\r\n\r\n"
+            + "[ScalabilityGroups]\r\nsg.ShadowQuality=3\r\n\r\n[D3DRHIPreference]\r\nPreferredRHI=dx12\r\n\r\n[ChatSettings]\r\n";
+        File.WriteAllText(file, original, new UTF8Encoding(false));
+        var config = FortniteFiles.Load(file);
+        Check("fortnite: settings read", config is { Found: true, FrameRateLimit: 160, VSync: true, FullscreenMode: 1, Resolution: "1920x1080", Rhi: "dx12", PerformanceMode: false });
+        Check("fortnite: render label", config.RenderLabel == "DirectX 12" && new FortniteConfig { Rhi = "dx11", FeatureLevel = "es31" }.RenderLabel == "Performance");
+        Check("fortnite: missing file", FortniteFiles.Load(Path.Combine(dir, "none.ini")) is { Found: false, FrameRateLimit: null });
+
+        var added = Ini.Set(original, FortniteFiles.RhiSection, "PreferredFeatureLevel", "es31");
+        Check("ini: key added at the end of its section", added.Contains("PreferredRHI=dx12\r\nPreferredFeatureLevel=es31\r\n\r\n[ChatSettings]"));
+        Check("ini: new section appended", Ini.Get(Ini.Set(original, "New", "k", "v"), "New", "k") == "v");
+        Check("ini: same key in another section untouched", Ini.Get(Ini.Set(original, FortniteFiles.Scalability, "bShowGrass", "False"), FortniteFiles.MainSection, "bShowGrass") == "True");
+        Check("ini: removed", Ini.Get(Ini.Remove(original, FortniteFiles.MainSection, "bShowGrass"), FortniteFiles.MainSection, "bShowGrass") is null);
+        Check("ini: prefix of another key not matched", Ini.Get(original, FortniteFiles.MainSection, "bShow") is null);
+        Check("ini: values compared like the game", Ini.Same("240.000000", "240") && !Ini.Same("160.000000", "240") && Ini.Same("false", "False") && !Ini.Same(null, "0"));
+
+        var tweaks = Catalog.Fortnite(config, 240);
+        Check("fortnite: catalog", tweaks.Select(t => t.Id).SequenceEqual(["fn_performance_mode", "fn_fps_cap", "fn_fullscreen", "fn_vsync_off", "fn_light_effects"]));
+        Check("fortnite: no file, no tweaks", Catalog.Fortnite(new FortniteConfig(), 240).Count == 0);
+        Check("fortnite: no screen, no cap", Catalog.Fortnite(config, 0).All(t => t.Id != "fn_fps_cap"));
+        Check("fortnite: cap follows the screen", Catalog.Fortnite(config, 144).Single(t => t.Id == "fn_fps_cap").Title.EndsWith("144"));
+
+        var (sys, engine) = Fresh();
+        var results = tweaks.Select(engine.Apply).ToList();
+        var after = FortniteFiles.Load(file);
+        Check("fortnite: all applied", results.All(r => r.Ok) && tweaks.All(t => t.IsApplied(sys)));
+        Check("fortnite: competitive values written", after is { PerformanceMode: true, FrameRateLimit: 240, FullscreenMode: 0, VSync: false });
+        var written = File.ReadAllText(file);
+        Check("fortnite: line endings, metadata and other sections kept", written.StartsWith(";METADATA") && !Regex.IsMatch(written, "[^\r]\n") && written.Contains("[ChatSettings]"));
+        Check("fortnite: no BOM added", File.ReadAllBytes(file)[0] == (byte)';');
+        Check("fortnite: second apply keeps the first backup", engine.Apply(tweaks[1]).Ok && engine.Store.Items["fn_fps_cap"].Ini.Single().Value == "160.000000");
+        Check("fortnite: all reverted", tweaks.All(t => engine.Revert(t.Id).Ok));
+        Check("fortnite: file back to the byte", File.ReadAllText(file) == original);
+
+        var self = Process.GetCurrentProcess().ProcessName;
+        var blocked = new IniTweak { Id = "b", Title = "B", File = file, GameProcess = self, Edits = [new(FortniteFiles.MainSection, "bUseVSync", "False")] };
+        var refused = engine.Apply(blocked);
+        Check("fortnite: refused while the game runs", !refused.Ok && refused.Message.Contains("ferme le jeu") && !engine.CanRevert("b") && File.ReadAllText(file) == original);
+
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        var locked = engine.Apply(tweaks[2]);
+        Check("fortnite: read-only file left alone", !locked.Ok && locked.Message.Contains("lecture seule") && !engine.CanRevert(tweaks[2].Id));
+        File.SetAttributes(file, FileAttributes.Normal);
+        Check("fortnite: read-only file unchanged", File.ReadAllText(file) == original);
+
+        var missing = new IniTweak { Id = "m", Title = "M", File = Path.Combine(dir, "none.ini"), Edits = [new("A", "k", "1")] };
+        Check("fortnite: missing file refused cleanly", !engine.Apply(missing).Ok && !engine.CanRevert("m"));
+
+        var wide = Path.Combine(dir, "wide.ini");
+        File.WriteAllText(wide, "[A]\r\nk=1\r\n", Encoding.Unicode);
+        var wideTweak = new IniTweak { Id = "w", Title = "W", File = wide, GameProcess = "no-such-process", Edits = [new("A", "k", "2")] };
+        Check("ini: UTF-16 file stays UTF-16", engine.Apply(wideTweak).Ok && File.ReadAllBytes(wide) is [0xFF, 0xFE, ..] && Ini.Get(Ini.Read(wide).Text, "A", "k") == "2");
+
+        var manifests = Path.Combine(dir, "Manifests");
+        var install = Path.Combine(dir, "Epic Games", "Fortnite");
+        var binaries = Path.Combine(install, "FortniteGame", "Binaries", "Win64");
+        Directory.CreateDirectory(manifests);
+        Directory.CreateDirectory(binaries);
+        File.WriteAllText(Path.Combine(binaries, "FortniteClient-Win64-Shipping.exe"), "");
+        File.WriteAllText(Path.Combine(manifests, "a.item"), JsonSerializer.Serialize(new { AppName = "Discord", InstallLocation = dir }));
+        File.WriteAllText(Path.Combine(manifests, "b.item"), "not json");
+        File.WriteAllText(Path.Combine(manifests, "c.item"), JsonSerializer.Serialize(new { AppName = "Fortnite", InstallLocation = install }));
+        Check("fortnite: found from the Epic manifest", FortniteFiles.GameExe(manifests, Path.Combine(dir, "none.dat"))?.StartsWith(install) == true);
+        var dat = Path.Combine(dir, "LauncherInstalled.dat");
+        File.WriteAllText(dat, JsonSerializer.Serialize(new { InstallationList = new[] { new { AppName = "Fortnite", InstallLocation = install } } }));
+        Check("fortnite: found from the launcher list", FortniteFiles.GameExe(Path.Combine(dir, "no-manifests"), dat)?.StartsWith(install) == true);
+
+        var ids = Catalog.Windows(@"C:\v\VALORANT-Win64-Shipping.exe", @"C:\f\FortniteClient-Win64-Shipping.exe").Select(t => t.Id).ToList();
+        Check("catalog: per-game tweaks, 1.0 ids kept", ids.Contains("fso_off_valorant") && ids.Contains("fso_off_fortnite") && ids[1] == "gpu_pref_valorant" && ids[2] == "gpu_pref_fortnite");
+        var qos = Catalog.Network(new NetInfo { Name = "E" }, null, @"C:\f\FortniteClient-Win64-Shipping.exe").OfType<CommandTweak>().Single();
+        Check("catalog: fortnite qos", qos.Id == "net_qos_fortnite" && qos.Enable.Contains("'FortniteClient-Win64-Shipping.exe'") && qos.Detect.Contains("ShanksitoFortnite"));
+        var valoQos = Catalog.Network(new NetInfo { Name = "E" }, @"C:\v\VALORANT-Win64-Shipping.exe").OfType<CommandTweak>().Single();
+        Check("catalog: 1.0 valorant qos policy kept", valoQos.Detect == "if (Get-NetQosPolicy -Name FpsForgeValorant -ErrorAction SilentlyContinue) { 'YES' } else { 'NO' }");
+
+        var screen = new DisplayInfo { Primary = true, Current = 240, Rates = [60, 240] };
+        var findings = Diagnostics.BuildFindings(new ScanData { DiskFreePct = 50, Fortnite = config, Displays = [screen] }, sys);
+        Check("findings: fortnite cap under the screen", findings.Any(f => f.Title == "Fortnite limité à 160 FPS" && f.Page == "fortnite"));
+        Check("findings: fortnite not in performance mode", findings.Any(f => f.Title == "Fortnite en rendu DirectX 12"));
+        Check("findings: fortnite counts as a game", findings.All(f => f.Title != "Aucun jeu trouvé"));
+        Check("findings: tuned fortnite raises nothing", Diagnostics.BuildFindings(new ScanData { DiskFreePct = 50, Fortnite = after, Displays = [screen] }, sys).All(f => f.Page != "fortnite"));
+
+        using (var watcher = new GameWatcher(sys, _ => { }))
+            Check("watch: both games", watcher.ProcessNames.SequenceEqual(["VALORANT-Win64-Shipping", "FortniteClient-Win64-Shipping"]));
+        Check("watch: labels", GameWatcher.Label("FortniteClient-Win64-Shipping") == "Fortnite" && GameWatcher.Label("PING") == "PING");
+        Check("watch: 1.0 reports read as Valorant", JsonSerializer.Deserialize<MatchReport>("{\"Minutes\":3}")!.Game == "Valorant");
+        Check("launcher: fortnite link", FortniteFiles.LaunchUri.StartsWith("com.epicgames.launcher://apps/fn%3A") && FortniteFiles.LaunchUri.Contains("%3AFortnite?action=launch"));
+        Check("anti-cheat: EAC service protected", ServiceTweak.Protected.Contains("EasyAntiCheat_EOS") && ServiceTweak.Protected.Contains("EasyAntiCheat"));
+        Check("anti-cheat: Epic tasks hidden", Catalog.ParseTasks("""[{"TaskPath":"\\","TaskName":"EpicOnlineServices Update","State":"Ready"}]""").Count == 0);
+        Directory.Delete(dir, true);
+    }
+
     public static int Run(string outputFile)
     {
         Registry();
@@ -609,6 +708,7 @@ public static class SelfTest
         Migration();
         CatalogSafety();
         Parsers();
+        Fortnite();
         Log.AppendLine($"{(_failures == 0 ? "ALL PASSED" : _failures + " FAILED")}");
         File.WriteAllText(outputFile, Log.ToString());
         return _failures == 0 ? 0 : 1;

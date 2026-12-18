@@ -24,7 +24,7 @@ public sealed class InstallerWindow : Window
         brand.Children.Add(Icon("\uEB42", 24, "Accent").With(i => i.Margin = new Thickness(0, 2, 10, 0)));
         brand.Children.Add(Text(Installer.Product, 24, "Text", true));
         root.Children.Add(brand);
-        root.Children.Add(Text($"Version {Installer.Version} · Optimiseur Valorant", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 16)));
+        root.Children.Add(Text($"Version {Installer.Version} · Optimiseur Valorant et Fortnite", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 16)));
 
         root.Children.Add(Text("Dossier d'installation", 12.5, "Muted").With(t => t.Margin = new Thickness(0, 0, 0, 4)));
         var folder = new TextBox { Text = defaults.Folder, Margin = new Thickness(0, 0, 0, 12) };

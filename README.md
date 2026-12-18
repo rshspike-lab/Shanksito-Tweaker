@@ -2,17 +2,18 @@
 
 Opti by claude made with ❤️
 
-Optimiseur Windows pour Valorant, avec un assistant IA qui tourne entièrement sur le PC.
+Optimiseur Windows pour Valorant et Fortnite, avec un assistant IA qui tourne entièrement sur le PC.
 
 - Diagnostic du PC et score de configuration
 - Réglages Windows, réseau, démarrage, services et tâches planifiées, tous annulables
-- Session de jeu : vérifications, fermeture des applis, lancement de Valorant, rapport de partie
+- Session de jeu : vérifications, fermeture des applis, lancement de Valorant ou Fortnite, rapport de partie
+- Réglages Fortnite (mode Performance, limite de FPS, plein écran, V-Sync, effets) écrits dans son fichier de réglages, jeu fermé, sauvegardés et annulables
 - Performances mesurées depuis les logs de Valorant, avec comparaison avant/après
 - Tests réseau : ping, ping sous charge, trajet jusqu'aux serveurs
 - Santé du PC et nettoyage
 - Shanksito AI : modèle local au choix, téléchargé depuis l'app et vérifié par SHA-256
 
-Le jeu et son anti-triche ne sont jamais touchés. Projet indépendant, non affilié à Riot Games, NVIDIA ou ASUS.
+Les fichiers des jeux et leurs anti-triche (Vanguard, Easy Anti-Cheat) ne sont jamais touchés : seul le fichier de réglages vidéo de Fortnite est modifié, et seulement à ta demande. Projet indépendant, non affilié à Riot Games, Epic Games, NVIDIA ou ASUS.
 
 ## Télécharger
 

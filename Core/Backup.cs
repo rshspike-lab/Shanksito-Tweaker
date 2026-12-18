@@ -56,6 +56,9 @@ public sealed class Snapshot
     public List<PowerValueSnap> PowerValues { get; set; } = [];
     public string? UndoArgs { get; set; }
     public string? RestartAdapter { get; set; }
+    public string? IniPath { get; set; }
+    public string IniProcess { get; set; } = "";
+    public List<IniSnap> Ini { get; set; } = [];
 }
 
 public sealed class PowerValueSnap

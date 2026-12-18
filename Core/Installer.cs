@@ -119,6 +119,6 @@ public static class Installer
         "Chaque changement est sauvegardé et annulable, mais tu l'utilises à tes risques.\n" +
         "Shanksito AI tourne sur ton PC : rien n'est envoyé sur internet. Les modèles et les tests réseau ne se lancent que sur ton clic.\n" +
         "Pendant une partie, seul un ping vers 1.1.1.1 mesure ta connexion.\n" +
-        "Le jeu et son anti-triche ne sont jamais touchés.\n\n" +
-        "Projet indépendant, non affilié à Riot Games, NVIDIA ou ASUS.";
+        "Les jeux et leurs anti-triche ne sont jamais touchés. Seul le fichier de réglages vidéo de Fortnite est modifié, sur ton clic et jeu fermé.\n\n" +
+        "Projet indépendant, non affilié à Riot Games, Epic Games, NVIDIA ou ASUS.";
 }

@@ -13,7 +13,7 @@ public sealed partial class Shell
     private UIElement SessionPage()
     {
         var d = _state.Data;
-        var page = W.Page("Session de jeu", "Vérifie que tout est prêt, ferme ce qui gêne, lance Valorant. GPU et ping sont suivis tout seuls pendant la partie tant que Shanksito Tweaker reste ouvert.");
+        var page = W.Page("Session de jeu", "Vérifie que tout est prêt, ferme ce qui gêne, lance ton jeu. GPU et ping sont suivis tout seuls pendant une partie de Valorant ou de Fortnite tant que Shanksito Tweaker reste ouvert.");
 
         page.Children.Add(Heading("Prêt à jouer ?"));
         var checks = new UniformGrid { Columns = 2 };
@@ -50,9 +50,10 @@ public sealed partial class Shell
             list.Children.Add(Card(row));
         }
 
-        async Task CloseChosen()
+        // Fortnite starts through the Epic launcher: closing it right before would race the launch.
+        async Task CloseChosen(bool keepEpic = false)
         {
-            var chosen = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.App).ToList();
+            var chosen = boxes.Where(b => b.Box.IsChecked == true && !(keepEpic && b.App.Label == GameSession.EpicLabel)).Select(b => b.App).ToList();
             if (chosen.Count == 0) return;
             var freed = chosen.Sum(a => a.Megabytes);
             SetStatus("Fermeture des applis…");
@@ -63,15 +64,31 @@ public sealed partial class Shell
         }
 
         var client = GameLauncher.RiotClient();
-        var launch = Btn("Préparer et lancer Valorant", async () =>
+        var buttons = new List<UIElement>();
+        // A PC with only Fortnite gets no dead Valorant button.
+        if (client is not null || !d.FortniteInstalled)
         {
-            await CloseChosen();
-            GameLauncher.LaunchValorant(client!);
-            SetStatus("Valorant se lance. Bon jeu.");
-            Show("session");
-        }, true);
-        launch.IsEnabled = client is not null;
-        if (client is null) page.Children.Add(Text("Riot Client introuvable : lance Valorant toi-même, la surveillance s'active quand même.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
+            var launch = Btn("Préparer et lancer Valorant", async () =>
+            {
+                await CloseChosen();
+                GameLauncher.LaunchValorant(client!);
+                SetStatus("Valorant se lance. Bon jeu.");
+                Show("session");
+            }, true);
+            launch.IsEnabled = client is not null;
+            buttons.Add(launch);
+        }
+        if (d.FortniteInstalled)
+        {
+            buttons.Add(Btn("Préparer et lancer Fortnite", async () =>
+            {
+                await CloseChosen(keepEpic: true);
+                GameLauncher.LaunchFortnite();
+                SetStatus("Fortnite se lance par Epic. Bon jeu.");
+                Show("session");
+            }, true));
+        }
+        if (client is null && !d.FortniteInstalled) page.Children.Add(Text("Aucun jeu trouvé : lance ton jeu toi-même, la surveillance s'active quand même.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
         var reopen = Btn($"Rouvrir mes applis ({_state.ClosedApps.Distinct().Count()})", () =>
         {
             foreach (var path in _state.ClosedApps.Distinct()) GameLauncher.OpenUnelevated(path);
@@ -79,14 +96,17 @@ public sealed partial class Shell
             Show("session");
         });
         reopen.IsEnabled = _state.ClosedApps.Count > 0;
-        page.Children.Add(Toolbar(launch, Btn("Fermer seulement", async () =>
+        buttons.Add(Btn("Fermer seulement", async () =>
         {
             await CloseChosen();
             Show("session");
-        }), reopen, Btn("Actualiser", () => Show("session"))));
+        }));
+        buttons.Add(reopen);
+        buttons.Add(Btn("Actualiser", () => Show("session")));
+        page.Children.Add(Toolbar([.. buttons]));
 
         page.Children.Add(Heading("Applis à fermer"));
-        page.Children.Add(Text("Riot, Vanguard et Windows ne sont jamais touchés.", 12.5, "Muted").With(t => t.Margin = new Thickness(0, -4, 0, 8)));
+        page.Children.Add(Text("Riot, Vanguard, Easy Anti-Cheat et Windows ne sont jamais touchés. Epic reste ouvert quand tu lances Fortnite.", 12.5, "Muted").With(t => t.Margin = new Thickness(0, -4, 0, 8)));
         if (apps.Count == 0) page.Children.Add(Text("Aucune appli connue en fond.", 13, "Muted"));
         page.Children.Add(list);
 
@@ -98,7 +118,7 @@ public sealed partial class Shell
     private static Border MatchCard(MatchReport m)
     {
         var stack = new StackPanel();
-        stack.Children.Add(Text($"{m.Start:dd/MM à HH:mm} · {m.Minutes:0} min", 14, "Text", true));
+        stack.Children.Add(Text($"{m.Game} · {m.Start:dd/MM à HH:mm} · {m.Minutes:0} min", 14, "Text", true));
         stack.Children.Add(Text($"GPU {m.AvgTemp:0} °C (max {m.MaxTemp:0}) · charge {m.AvgUtil:0} % · {m.AvgClock:0} MHz · {m.AvgPower:0} W", 12.5, "Muted"));
         stack.Children.Add(Text($"Ping internet {m.PingAvg:0} ms (max {m.PingMax:0}) · {m.Spikes} pics · perte {m.LossPct:0.#} %", 12.5, "Muted"));
         stack.Children.Add(Text(m.Verdict, 13, "Text").With(t => t.Margin = new Thickness(0, 4, 0, 0)));
@@ -111,21 +131,7 @@ public sealed partial class Shell
         var page = W.Page("Réglages Valorant", "Ces réglages sont synchronisés par Riot : ils se changent dans le jeu, jamais dans un fichier. Règle, quitte le jeu, puis clique Analyser.");
         page.Children.Add(Toolbar(Btn("Analyser", () => Rescan("valorant"), true)));
 
-        void Check(string label, string want, string? seen, bool? ok)
-        {
-            var row = new DockPanel();
-            var (mark, color) = ok switch { true => ("OK", "Good"), false => ("À changer", "Accent"), _ => ("À vérifier", "Muted") };
-            var tag = Text(mark, 12.5, color, true).With(t =>
-            {
-                t.Margin = new Thickness(16, 0, 0, 0);
-                t.VerticalAlignment = VerticalAlignment.Center;
-                t.TextWrapping = TextWrapping.NoWrap;
-            });
-            DockPanel.SetDock(tag, Dock.Right);
-            row.Children.Add(tag);
-            row.Children.Add(Line(label, seen is null ? want : $"{want}  ·  détecté : {seen}"));
-            page.Children.Add(Card(row));
-        }
+        void Check(string label, string want, string? seen, bool? ok) => page.Children.Add(SettingRow(label, want, seen, ok));
 
         var limit = v.LimitAlways is null ? null : v.LimitAlways == true ? $"activée, {v.MaxAlways:0} FPS" : "désactivée";
         page.Children.Add(Heading("Vidéo > Général"));
@@ -151,6 +157,74 @@ public sealed partial class Shell
         page.Children.Add(Heading("Général > Réseau"));
         Check("Mise en mémoire tampon réseau", "Minimum (à monter d'un cran seulement si les tirs saccadent)", null, null);
         Check("Graphiques des stats réseau", "Affiche Ping réseau et Perte de paquets pour voir le vrai ping", null, null);
+        return page;
+    }
+
+    private static Border SettingRow(string label, string want, string? seen, bool? ok)
+    {
+        var row = new DockPanel();
+        var (mark, color) = ok switch { true => ("OK", "Good"), false => ("À changer", "Accent"), _ => ("À vérifier", "Muted") };
+        var tag = Text(mark, 12.5, color, true).With(t =>
+        {
+            t.Margin = new Thickness(16, 0, 0, 0);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.TextWrapping = TextWrapping.NoWrap;
+        });
+        DockPanel.SetDock(tag, Dock.Right);
+        row.Children.Add(tag);
+        row.Children.Add(Line(label, seen is null ? want : $"{want}  ·  détecté : {seen}"));
+        return Card(row);
+    }
+
+    private UIElement FortnitePage()
+    {
+        var d = _state.Data;
+        var f = d.Fortnite;
+        var page = W.Page("Réglages Fortnite", "Fortnite range ses réglages vidéo dans un fichier sur ce PC : Shanksito Tweaker peut les changer quand le jeu est fermé. Chaque changement est sauvegardé et annulable dans Historique.");
+        var running = FortniteFiles.Running();
+        page.Children.Add(Toolbar(
+            Btn("Appliquer les conseillés", () => ApplyAll(d.FortniteTweaks, "fortnite"), true).With(b => b.IsEnabled = f.Found && !running),
+            Btn("Analyser", () => Rescan("fortnite"))));
+        if (running)
+            page.Children.Add(Text("Fortnite est ouvert : ferme-le avant de changer ses réglages, sinon il les écrase en quittant.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
+        if (!f.Found)
+        {
+            page.Children.Add(Text(d.FortniteInstalled ? "Lance Fortnite une fois : son fichier de réglages n'existe pas encore." : "Fortnite introuvable sur ce PC.", 13, "Muted"));
+            return page;
+        }
+
+        void Check(string label, string want, string? seen, bool? ok) => page.Children.Add(SettingRow(label, want, seen, ok));
+        var hz = d.GameDisplay?.Max ?? 0;
+        page.Children.Add(Heading($"Détecté dans le fichier · modifié le {f.SavedAt:dd/MM à HH:mm}"));
+        Check("Mode de rendu", "Performance", f.RenderLabel, f.PerformanceMode);
+        var cap = f.FrameRateLimit;
+        Check("Limite de FPS", hz > 0 ? $"{hz} : la fréquence de ton écran" : "La fréquence de ton écran",
+            cap is null ? null : cap == 0 ? "illimitée" : $"{cap:0}",
+            cap is null || hz == 0 || cap == 0 ? null : cap >= hz - 0.5);
+        Check("Mode d'affichage", "Plein écran",
+            f.FullscreenMode switch { 0 => "plein écran", 1 => "fenêtré plein écran", 2 => "fenêtré", _ => null },
+            f.FullscreenMode is null ? null : f.FullscreenMode == 0);
+        Check("V-Sync", "Désactivée", f.VSync is null ? null : f.VSync == true ? "activée" : "désactivée", f.VSync is null ? null : f.VSync == false);
+        var native = d.GameDisplay is { } display ? $"{display.Width}x{display.Height}" : "";
+        Check("Résolution", native.Length == 0 ? "Résolution native de ton écran" : native, f.Resolution, f.Resolution == native && native.Length > 0 ? true : null);
+
+        page.Children.Add(Heading("Réglages à appliquer"));
+        foreach (var tweak in d.FortniteTweaks) page.Children.Add(TweakRow(tweak));
+
+        page.Children.Add(Heading("Dans le jeu"));
+        Check("Enregistrer les replays", "Désactivé : l'enregistrement tourne en fond pendant toute la partie et prend du CPU", null, null);
+        Check("Distance d'affichage", "Moyenne ou Lointaine : assez pour voir les joueurs de loin", null, null);
+        Check("Résolution 3D", "100 % : en dessous, l'image devient floue pour peu de FPS en plus", null, null);
+        Check("Afficher les FPS", "Activé, pour vérifier en partie que tu tiens ta limite", null, null);
+        if (d.HasNvidia)
+        {
+            Check("NVIDIA Reflex", d.IsLaptop ? "Activé (sans Boost : le portable chauffe moins)" : "Activé + Boost", null, null);
+            page.Children.Add(Heading("Panneau de configuration NVIDIA"));
+            Check("Mode de gestion de l'alimentation", "Performances maximales pour Fortnite seulement (Paramètres de programme), pas en global : sinon le GPU chauffe au repos", null, null);
+            Check("Synchronisation verticale", "Désactivée", null, null);
+        }
+        page.Children.Add(Heading("Hors de Windows"));
+        Check("BIOS", "Profil XMP (ou DOCP / EXPO) activé pour la RAM. Sur Ryzen, le Curve Optimizer aide aussi. Ça se règle soi-même : l'app ne touche pas au BIOS", null, null);
         return page;
     }
 

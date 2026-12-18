@@ -15,6 +15,8 @@ public sealed class MatchSample
 
 public sealed class MatchReport
 {
+    /// <summary>Reports saved by 1.0 have no game: they were all Valorant.</summary>
+    public string Game { get; set; } = "Valorant";
     public DateTime Start { get; set; }
     public double Minutes { get; set; }
     public double AvgTemp { get; set; }
@@ -30,30 +32,43 @@ public sealed class MatchReport
     public string Verdict { get; set; } = "";
 }
 
-/// <summary>While VALORANT runs: GPU and ping samples from outside. It only looks up the process name, never opens the game.</summary>
+/// <summary>While a game runs: GPU and ping samples from outside. It only looks up process names, never opens the game.</summary>
 public sealed class GameWatcher(ISystemApi sys, Action<MatchReport> finished) : IDisposable
 {
-    private const string GameProcess = "VALORANT-Win64-Shipping";
+    public static readonly (string Process, string Label)[] Games =
+    [
+        ("VALORANT-Win64-Shipping", "Valorant"),
+        (FortniteFiles.ProcessName, "Fortnite"),
+    ];
+
     private readonly CancellationTokenSource _stop = new();
     private readonly List<MatchSample> _gpu = [];
     private readonly List<double> _pings = [];
     private DateTime _started;
-    private bool _active;
+    private string? _game;
 
-    public string ProcessName { get; init; } = GameProcess;
+    public string[] ProcessNames { get; init; } = Games.Select(g => g.Process).ToArray();
     public int PollSeconds { get; init; } = 5;
     public double MinMinutes { get; init; } = 1;
     public Action? GameStarted { get; init; }
 
     public static string Folder => Path.Combine(BackupStore.DefaultDir, "matches");
 
-    public static bool GameRunning() => IsRunning(GameProcess);
+    /// <summary>Any supported game.</summary>
+    public static bool GameRunning() => Running(Games.Select(g => g.Process)) is not null;
 
-    private static bool IsRunning(string name)
+    public static string Label(string process) =>
+        Games.FirstOrDefault(g => g.Process.Equals(process, StringComparison.OrdinalIgnoreCase)).Label ?? process;
+
+    private static string? Running(IEnumerable<string> names)
     {
-        var found = Process.GetProcessesByName(name);
-        foreach (var p in found) p.Dispose();
-        return found.Length > 0;
+        foreach (var name in names)
+        {
+            var found = Process.GetProcessesByName(name);
+            foreach (var p in found) p.Dispose();
+            if (found.Length > 0) return name;
+        }
+        return null;
     }
 
     public void Start() => Task.Run(Loop);
@@ -86,37 +101,39 @@ public sealed class GameWatcher(ISystemApi sys, Action<MatchReport> finished) : 
             }
         }
         // Closing the app mid-game still keeps what was measured so far.
-        if (_active) Finish(false);
+        if (_game is not null) Finish(false);
     }
 
     private void Step(int tick, Ping ping)
     {
         if (tick % PollSeconds == 0)
         {
-            var running = IsRunning(ProcessName);
-            if (running && !_active)
+            var running = Running(_game is null ? ProcessNames : [_game]);
+            if (running is not null && _game is null)
             {
-                _active = true;
+                _game = running;
                 _started = DateTime.Now;
                 _gpu.Clear();
                 _pings.Clear();
-                Journal.Add("SURVEILLANCE partie détectée");
+                Journal.Add($"SURVEILLANCE partie détectée ({Label(running)})");
                 GameStarted?.Invoke();
             }
-            else if (!running && _active)
+            else if (running is null && _game is not null)
             {
                 Finish(true);
             }
-            if (_active && Gpu.Sample(sys) is { } s)
+            if (_game is not null && Gpu.Sample(sys) is { } s)
                 _gpu.Add(new MatchSample { Temp = s.Temp, Util = s.Util, Clock = s.Clock, Power = s.Power, Throttle = s.Throttle });
         }
-        if (_active) _pings.Add(PingOnce(ping));
+        if (_game is not null) _pings.Add(PingOnce(ping));
     }
 
     private void Finish(bool notify)
     {
-        _active = false;
+        var game = _game!;
+        _game = null;
         var report = Summarize(_started, _gpu, _pings);
+        report.Game = Label(game);
         if (report.Minutes < MinMinutes) return;
         Save(report);
         if (notify) finished(report);

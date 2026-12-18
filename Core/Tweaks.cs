@@ -182,7 +182,7 @@ public sealed class ServiceTweak : Tweak
     public static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
     {
         "WinDefend", "MDCoreSvc", "WdNisSvc", "WdFilter", "WdBoot", "SecurityHealthService", "wscsvc",
-        "mpssvc", "BFE", "vgc", "vgk", "EventLog", "RpcSs", "CryptSvc",
+        "mpssvc", "BFE", "vgc", "vgk", "EasyAntiCheat", "EasyAntiCheat_EOS", "EventLog", "RpcSs", "CryptSvc",
     };
 
     public string ServiceName { get; }
@@ -268,7 +268,17 @@ public sealed class TweakEngine(ISystemApi sys, BackupStore store, Action<string
     private OpResult ApplyCore(Tweak tweak)
     {
         if (tweak.IsApplied(sys)) return new OpResult(true, $"{tweak.Title} : déjà actif");
-        var snap = tweak.Capture(sys);
+        Snapshot snap;
+        try
+        {
+            snap = tweak.Capture(sys);
+        }
+        catch (Exception ex)
+        {
+            // Refused before anything was written: no snapshot to keep.
+            log?.Invoke($"ECHEC {tweak.Id}: {ex.Message}");
+            return new OpResult(false, $"{tweak.Title} : échec, rien n'a changé ({ex.Message})");
+        }
         // Saved first: a crash mid-apply must still leave a way back.
         store.Items[tweak.Id] = snap;
         store.Save();
@@ -329,6 +339,7 @@ public sealed class TweakEngine(ISystemApi sys, BackupStore store, Action<string
 
     private void Restore(Snapshot snap)
     {
+        if (snap.IniPath is not null) IniTweak.Restore(snap);
         foreach (var reg in snap.Reg) reg.Restore(sys);
         foreach (var power in snap.PowerValues) SetPowerValue(sys, power.Sub, power.Setting, power.Ac);
         if (snap.UndoArgs is not null) sys.Run("powershell", snap.UndoArgs);

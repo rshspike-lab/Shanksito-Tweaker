@@ -267,6 +267,8 @@ public sealed record RunningApp(string Label, string[] ProcessNames, double Mega
 /// <summary>Curated on purpose: anything not listed (Riot, Vanguard, system, dev tools) is never closed.</summary>
 public static class GameSession
 {
+    public const string EpicLabel = "Epic Games";
+
     private static readonly (string Pattern, string Label, bool Default, bool Graceful)[] Known =
     [
         ("^Discord(Canary|PTB)?$", "Discord", false, false),
@@ -274,7 +276,7 @@ public static class GameSession
         ("^(firefox|chrome|msedge|brave|opera)$", "Navigateurs", false, true),
         ("^(Creative Cloud.*|CCXProcess|CCLibrary|Adobe Desktop Service|AdobeIPCBroker|CoreSync)$", "Adobe Creative Cloud", true, false),
         ("^(steam|steamwebhelper)$", "Steam", true, false),
-        ("^(EpicGamesLauncher|EpicWebHelper)$", "Epic Games", true, false),
+        ("^(EpicGamesLauncher|EpicWebHelper)$", EpicLabel, true, false),
         ("^(EADesktop|EABackgroundService|EALink)$", "EA App", true, false),
         ("^(overwolf|OverwolfBrowser|OverwolfHelper.*)$", "Overwolf", true, false),
         ("^(Medal|MedalEncoder)$", "Medal", true, false),
@@ -362,6 +364,9 @@ public static class GameLauncher
         File.WriteAllText(script, LaunchScript(client));
         OpenUnelevated(script);
     }
+
+    /// <summary>Through the Epic launcher's own link: it updates the game and starts Easy Anti-Cheat itself.</summary>
+    public static void LaunchFortnite() => OpenUnelevated(FortniteFiles.LaunchUri);
 
     public static void OpenUnelevated(string target) => Process.Start("explorer.exe", $"\"{target}\"");
 }

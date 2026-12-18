@@ -19,6 +19,7 @@ public sealed partial class Shell : Grid
         ("ai", "Shanksito AI", "", ""),
         ("session", "Session de jeu", "", "JEU"),
         ("valorant", "Réglages Valorant", "", "JEU"),
+        ("fortnite", "Réglages Fortnite", "\uE945", "JEU"),
         ("perf", "Performances", "", "JEU"),
         ("windows", "Windows", "", "OPTIMISER"),
         ("display", "Affichage", "", "OPTIMISER"),
@@ -56,7 +57,7 @@ public sealed partial class Shell : Grid
         brand.Children.Add(Icon("", 20, "Accent").With(i => i.Margin = new Thickness(0, 2, 8, 0)));
         brand.Children.Add(Text("Shanksito", 21, "Text", true));
         nav.Children.Add(brand);
-        nav.Children.Add(Text("Tweaker · Valorant", 11.5, "Muted").With(t => t.Margin = new Thickness(12, 0, 0, 14)));
+        nav.Children.Add(Text("Tweaker · Valorant · Fortnite", 11.5, "Muted").With(t => t.Margin = new Thickness(12, 0, 0, 14)));
 
         var group = "";
         foreach (var (key, label, icon, section) in Pages)
@@ -140,13 +141,14 @@ public sealed partial class Shell : Grid
             "ai" => AiPage(),
             "session" => SessionPage(),
             "valorant" => ValorantPage(),
+            "fortnite" => FortnitePage(),
             "perf" => PerfPage(),
             "windows" => WindowsPage(),
             "display" => DisplayPage(),
             "network" => NetworkPage(),
             "startup" => TweakListPage("Démarrage", "Interrupteur à droite : l'appli ne se lance plus avec Windows. Même mécanisme que le Gestionnaire des tâches. Rien n'est désinstallé.", _state.Data.Startup, "Couper les conseillés", "startup", true),
             "services" => TweakListPage("Services", "Passe des services tiers en démarrage manuel et les arrête. Defender, pare-feu et Vanguard ne sont jamais proposés.", _state.Data.Services, "Passer les conseillés en manuel", "services", false),
-            "tasks" => TweakListPage("Tâches planifiées", "Tâches lancées toutes seules par les applis installées. Celles de Windows, du matériel, des pilotes et de Riot ne sont pas listées.", _state.Data.Tasks, "Couper les conseillées", "tasks", false),
+            "tasks" => TweakListPage("Tâches planifiées", "Tâches lancées toutes seules par les applis installées. Celles de Windows, du matériel, des pilotes, de Riot et d'Epic ne sont pas listées.", _state.Data.Tasks, "Couper les conseillées", "tasks", false),
             "clean" => CleanPage(),
             "health" => HealthPage(),
             _ => UndoPage(),
@@ -188,7 +190,7 @@ public sealed partial class Shell : Grid
         var applied = tweak.IsApplied(_state.Sys);
         var hasBackup = _state.Engine.CanRevert(tweak.Id);
         var locked = tweak is StartupTweak { Locked: true };
-        var userScope = tweak is StartupTweak { ApprovedRoot: RegRoot.HKCU }
+        var userScope = tweak is StartupTweak { ApprovedRoot: RegRoot.HKCU } or IniTweak
             || (tweak is RegistryTweak registry && registry.Edits.All(x => x.Root == RegRoot.HKCU));
         var needsAdmin = !_state.Admin && !userScope;
 
