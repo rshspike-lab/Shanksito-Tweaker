@@ -14,6 +14,8 @@ public sealed class ScanData
     public FortniteConfig Fortnite = new();
     public bool FortniteInstalled;
     public List<Tweak> FortniteTweaks = [];
+    /// <summary>Minecraft, Roblox, League of Legends, CS2, Rocket League and Apex as found here.</summary>
+    public List<GameInfo> Library = [];
     public List<PerfSession> Sessions = [];
     public List<DisplayInfo> Displays = [];
     public GpuSample? Gpu;
@@ -28,6 +30,8 @@ public sealed class ScanData
     public bool OnBattery;
     public bool Hvci;
     public List<Tweak> Windows = [];
+    /// <summary>GPU, full-screen and CPU priority rows of each installed game.</summary>
+    public List<Tweak> GameWindows = [];
     public List<Tweak> Startup = [];
     public List<Tweak> Services = [];
     public List<Tweak> Network = [];
@@ -46,7 +50,9 @@ public sealed class ScanData
 
     public bool HasNvidia => GpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
 
-    public IEnumerable<Tweak> AllTweaks => Windows.Concat(FortniteTweaks).Concat(Network).Concat(Startup).Concat(Services).Concat(Tasks);
+    public IEnumerable<Tweak> GameTweaks => FortniteTweaks.Concat(Library.SelectMany(g => g.FileTweaks));
+
+    public IEnumerable<Tweak> AllTweaks => Windows.Concat(GameWindows).Concat(GameTweaks).Concat(Network).Concat(Startup).Concat(Services).Concat(Tasks);
 
     /// <summary>Screen VALORANT is configured on, falling back to the primary one.</summary>
     public DisplayInfo? GameDisplay =>
@@ -102,9 +108,11 @@ public static class Diagnostics
         data.Fortnite = FortniteFiles.Load();
         data.FortniteInstalled = fortniteExe is not null;
         data.FortniteTweaks = Catalog.Fortnite(data.Fortnite, data.GameDisplay?.Max ?? 0);
+        data.Library = Games.Scan(GamePaths.Real(s), data.GameDisplay?.Max ?? 0);
         data.Net = Network.Active(s);
-        data.Windows = Catalog.Windows(exe, fortniteExe);
-        data.Network = Catalog.Network(data.Net, exe, fortniteExe);
+        data.Windows = Catalog.Windows();
+        data.GameWindows = Catalog.GameWindows(exe, fortniteExe, data.Library);
+        data.Network = Catalog.Network(data.Net, exe, fortniteExe, data.Library);
         data.Startup = Catalog.Startup(s);
         data.Services = Catalog.Services(s);
         data.Tasks = Catalog.Tasks(s);
@@ -121,8 +129,16 @@ public static class Diagnostics
         var f = new List<Finding>();
         var last = d.Sessions.LastOrDefault();
 
-        if (!d.Valo.Found && !d.Fortnite.Found)
-            f.Add(new Finding(Severity.Info, "Aucun jeu trouvé", "Lance Valorant ou Fortnite une fois : ses réglages et ses mesures apparaîtront ici."));
+        if (!d.Valo.Found && !d.Fortnite.Found && !d.Library.Any(g => g.Installed))
+            f.Add(new Finding(Severity.Info, "Aucun jeu trouvé", "Lance un de tes jeux une fois : ses réglages et ses mesures apparaîtront ici."));
+
+        foreach (var game in d.Library.Where(g => g.Installed))
+        {
+            var open = game.FileTweaks.Where(t => t.Recommended && !t.IsApplied(s)).ToList();
+            if (open.Count > 0)
+                f.Add(new Finding(Severity.Attention, $"{game.Label} : {open.Count} réglage{(open.Count > 1 ? "s" : "")} conseillé{(open.Count > 1 ? "s" : "")} à appliquer",
+                    string.Join(", ", open.Select(t => t.Title)) + ".", Math.Min(10, open.Count * 3), game.Key));
+        }
 
         var hz = d.GameDisplay?.Max ?? 0;
         if (d.Fortnite.FrameRateLimit is double fnCap && fnCap > 0 && hz > 0 && fnCap < hz - 0.5)
@@ -273,6 +289,8 @@ public static class Diagnostics
         b.AppendLine($"game display={d.GameDisplay?.Model} valo monitor={d.Valo.Monitor} res={d.Valo.Resolution} vsync={d.Valo.VSync} fs={d.Valo.FullscreenMode} cap={(d.Valo.LimitAlways == true ? d.Valo.MaxAlways : null)}");
         if (d.Fortnite.Found)
             b.AppendLine($"fortnite installed={d.FortniteInstalled} render={d.Fortnite.RenderLabel} res={d.Fortnite.Resolution} vsync={d.Fortnite.VSync} fs={d.Fortnite.FullscreenMode} cap={d.Fortnite.FrameRateLimit}");
+        foreach (var game in d.Library.Where(g => g.Installed))
+            b.AppendLine($"{game.Key} ({game.Platform}) exes={game.Exes.Count} " + string.Join(" ", game.Detected.Select(x => $"{x.Label}={x.Seen ?? "?"}")));
         b.AppendLine("== SESSIONS");
         foreach (var x in d.Sessions.TakeLast(sessions))
             b.AppendLine(string.Format(fr, "{0:dd/MM HH:mm} rounds={1} fps={2:0} <120={3:0}% <144={4:0}% >240={5:0.0}% work={6:0.0}ms gpu={7:0.0}ms syscpu={8:0}% ram={9:0}%",

@@ -354,15 +354,31 @@ public static class GameLauncher
         return match.Success && File.Exists(path) ? path : null;
     }
 
-    public static string LaunchScript(string client) =>
-        $"@echo off\r\nstart \"\" \"{client}\" --launch-product=valorant --launch-patchline=live\r\n";
+    public static string LaunchScript(string client, string product = "valorant") =>
+        $"@echo off\r\nstart \"\" \"{client}\" --launch-product={product} --launch-patchline=live\r\n";
 
-    public static void LaunchValorant(string client)
+    public static void LaunchValorant(string client) => LaunchRiot(client, "valorant");
+
+    private static void LaunchRiot(string client, string product)
     {
         Directory.CreateDirectory(BackupStore.DefaultDir);
-        var script = Path.Combine(BackupStore.DefaultDir, "launch-valorant.cmd");
-        File.WriteAllText(script, LaunchScript(client));
+        var script = Path.Combine(BackupStore.DefaultDir, $"launch-{product}.cmd");
+        File.WriteAllText(script, LaunchScript(client, product));
         OpenUnelevated(script);
+    }
+
+    /// <summary>"riot:product" goes through the Riot client; links and exes through Explorer.</summary>
+    public static bool Launch(GameInfo game)
+    {
+        if (game.Launch is not { } target) return false;
+        if (target.StartsWith("riot:", StringComparison.Ordinal))
+        {
+            if (RiotClient() is not { } client) return false;
+            LaunchRiot(client, target[5..]);
+            return true;
+        }
+        OpenUnelevated(target);
+        return true;
     }
 
     /// <summary>Through the Epic launcher's own link: it updates the game and starts Easy Anti-Cheat itself.</summary>

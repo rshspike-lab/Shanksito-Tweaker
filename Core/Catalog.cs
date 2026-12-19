@@ -14,14 +14,60 @@ public static class Catalog
     private static RegEdit Dword(RegRoot root, string path, string name, int value) =>
         new(root, path, name, value, RegistryValueKind.DWord);
 
+    private const string Multimedia = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+    private const string Ifeo = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
+
+    private static RegEdit Str(RegRoot root, string path, string name, string value) =>
+        new(root, path, name, value, RegistryValueKind.String);
+
     /// <summary>Games with their own per-exe tweaks. The ids keep the Valorant ones from 1.0, so their backups still match.</summary>
-    private static IEnumerable<(string Key, string Label, string Exe)> Games(string? valorantExe, string? fortniteExe)
+    private static IEnumerable<(string Key, string Label, string[] Exes, bool Qos, bool CpuPriority)> Games(string? valorantExe, string? fortniteExe, IEnumerable<GameInfo>? library)
     {
-        if (valorantExe is not null) yield return ("valorant", "Valorant", valorantExe);
-        if (fortniteExe is not null) yield return ("fortnite", "Fortnite", fortniteExe);
+        // Vanguard watches Valorant closely: no priority change offered there.
+        if (valorantExe is not null) yield return ("valorant", "Valorant", [valorantExe], true, false);
+        if (fortniteExe is not null) yield return ("fortnite", "Fortnite", [fortniteExe], true, true);
+        foreach (var game in library ?? [])
+            if (game.Installed && game.Exes.Count > 0) yield return (game.Key, game.Label, game.Exes.ToArray(), game.Qos, game.CpuPriority);
     }
 
-    public static List<Tweak> Windows(string? valorantExe, string? fortniteExe = null)
+    /// <summary>Windows settings for one game's exe: GPU, full-screen handling and CPU priority. Shown on each game's page.</summary>
+    public static List<Tweak> GameWindows(string? valorantExe, string? fortniteExe = null, IEnumerable<GameInfo>? library = null)
+    {
+        var list = new List<Tweak>();
+        foreach (var (key, label, exes, _, cpu) in Games(valorantExe, fortniteExe, library))
+        {
+            list.Add(new RegistryTweak
+            {
+                Id = $"gpu_pref_{key}", Group = "Jeux", Title = $"Forcer le GPU dédié pour {label}",
+                Why = key == "minecraft"
+                    ? $"Java démarre souvent sur le GPU intégré des portables, et Minecraft tourne alors bien plus lentement. Appliqué aux {exes.Length} versions de Java trouvées."
+                    : "Empêche Windows de lancer le jeu sur le GPU intégré, par exemple après une mise à jour.",
+                Gain = key == "minecraft" ? "Énorme sur portable" : "Assurance", Recommended = true,
+                Edits = exes.Select(exe => new RegEdit(RegRoot.HKCU, GpuPrefs, exe, "GpuPreference=2;", RegistryValueKind.String)).ToList(),
+            });
+            // Java is the one exe that is also other apps: these two stay with real game exes.
+            if (key == "minecraft") continue;
+            list.Add(new RegistryTweak
+            {
+                Id = $"fso_off_{key}", Group = "Jeux", Title = $"Couper les optimisations plein écran de {label}",
+                Why = "Résultat variable : parfois moins de latence, parfois rien. Aucun fichier du jeu n'est modifié. À comparer dans Perf.",
+                Gain = "-1 à +2 %", Risk = Risk.Moyen,
+                Edits = exes.Select(exe => new RegEdit(RegRoot.HKCU, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", exe, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE", RegistryValueKind.String)).ToList(),
+            });
+            if (cpu)
+                list.Add(new RegistryTweak
+                {
+                    Id = $"cpu_prio_{key}", Group = "Jeux", Title = $"Priorité CPU haute pour {label}",
+                    Why = "À chaque lancement, Windows fait passer le jeu avant les applis en fond. Aide surtout quand le processeur limite les FPS. Aucun fichier du jeu n'est touché.",
+                    Gain = "Moins de chutes quand le CPU sature", Risk = Risk.Moyen,
+                    Edits = exes.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Select(name => Dword(RegRoot.HKLM, $@"{Ifeo}\{name}\PerfOptions", "CpuPriorityClass", 3)).ToList(),
+                });
+        }
+        return list;
+    }
+
+    public static List<Tweak> Windows()
     {
         var list = new List<Tweak>
         {
@@ -113,30 +159,61 @@ public static class Catalog
                 Gain = "Stabilité", Reboot = true, Risk = Risk.Moyen,
                 Edits = [Dword(RegRoot.HKLM, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)],
             },
+            new RegistryTweak
+            {
+                Id = "sticky_keys_off", Group = "Périphériques", Title = "Couper les raccourcis d'accessibilité (Maj x5)",
+                Why = "Appuyer cinq fois sur Maj en partie n'ouvre plus la fenêtre des touches rémanentes, qui fait sortir du plein écran. Ces aides restent activables dans les paramètres.",
+                Gain = "Plus de sortie de jeu par erreur", Recommended = true, Reboot = true,
+                Edits =
+                [
+                    Str(RegRoot.HKCU, @"Control Panel\Accessibility\StickyKeys", "Flags", "506"),
+                    Str(RegRoot.HKCU, @"Control Panel\Accessibility\ToggleKeys", "Flags", "58"),
+                    Str(RegRoot.HKCU, @"Control Panel\Accessibility\Keyboard Response", "Flags", "122"),
+                ],
+            },
+            new RegistryTweak
+            {
+                Id = "power_throttling_off", Group = "Performance", Title = "Couper le bridage des applis en arrière-plan",
+                Why = "Windows ralentit ce qui n'est pas au premier plan pour économiser l'énergie. Utile si OBS, Discord ou un enregistreur tourne pendant que tu joues. Sur portable, la batterie dure moins.",
+                Gain = "Stream et enregistrement plus stables", Reboot = true, Risk = Risk.Moyen,
+                Edits = [Dword(RegRoot.HKLM, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", 1)],
+            },
+            new RegistryTweak
+            {
+                Id = "mmcss_games", Group = "Performance", Title = "Priorité multimédia « Jeux » relevée",
+                Why = "Relève la priorité que Windows donne aux jeux inscrits à son planificateur multimédia (MMCSS). Beaucoup de jeux ne s'y inscrivent pas : effet souvent nul, à mesurer.",
+                Gain = "0 à 2 %", Risk = Risk.Moyen,
+                Edits =
+                [
+                    Dword(RegRoot.HKLM, $@"{Multimedia}\Tasks\Games", "GPU Priority", 8),
+                    Dword(RegRoot.HKLM, $@"{Multimedia}\Tasks\Games", "Priority", 6),
+                    Str(RegRoot.HKLM, $@"{Multimedia}\Tasks\Games", "Scheduling Category", "High"),
+                    Str(RegRoot.HKLM, $@"{Multimedia}\Tasks\Games", "SFIO Priority", "High"),
+                ],
+            },
+            new RegistryTweak
+            {
+                Id = "net_throttling_off", Group = "Performance", Title = "Couper le bridage réseau multimédia",
+                Why = "Windows limite le réseau quand un son ou une vidéo joue, pour les protéger des coupures. Le couper aide surtout si tu streames ou écoutes de la musique en jouant. Gain réel faible.",
+                Gain = "Minime", Reboot = true, Risk = Risk.Moyen,
+                Edits = [Dword(RegRoot.HKLM, Multimedia, "NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF)), Dword(RegRoot.HKLM, Multimedia, "SystemResponsiveness", 10)],
+            },
         ]);
-        var at = 1;
-        foreach (var (key, label, exe) in Games(valorantExe, fortniteExe))
-        {
-            list.Add(new RegistryTweak
-            {
-                Id = $"fso_off_{key}", Group = "Performance", Title = $"Couper les optimisations plein écran de {label}",
-                Why = "Résultat variable : parfois moins de latence, parfois rien. Aucun fichier du jeu n'est modifié. À comparer dans Perf.",
-                Gain = "-1 à +2 %", Risk = Risk.Moyen,
-                Edits = [new RegEdit(RegRoot.HKCU, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", exe, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE", RegistryValueKind.String)],
-            });
-            list.Insert(at++, new RegistryTweak
-            {
-                Id = $"gpu_pref_{key}", Group = "Performance", Title = $"Forcer le GPU dédié pour {label}",
-                Why = "Empêche Windows de lancer le jeu sur le GPU intégré, par exemple après une mise à jour.",
-                Gain = "Assurance", Recommended = true,
-                Edits = [new RegEdit(RegRoot.HKCU, GpuPrefs, exe, "GpuPreference=2;", RegistryValueKind.String)],
-            });
-        }
         return list;
     }
 
+    /// <summary>Popular tweaks left out on purpose, with the reason: what paid optimizers sell and this app refuses.</summary>
+    public static readonly (string Title, string Why)[] Myths =
+    [
+        ("Nettoyeurs de RAM", "Vider la mémoire en boucle oblige Windows à tout recharger : plus de saccades, pas moins. La mémoire libre ne fait pas de FPS."),
+        ("Résolution du minuteur forcée", "Depuis Windows 10 version 2004, chaque appli a la sienne : la forcer depuis un outil ne change rien pour le jeu, et vide la batterie des portables."),
+        ("Désactiver Defender ou l'intégrité de la mémoire", "Quelques FPS contre la sécurité du PC, et les anti-triche comme Vanguard peuvent refuser de démarrer."),
+        ("« Boosters de ping » et DNS magiques", "Le DNS ne sert qu'à se connecter : en partie, le ping dépend de la distance et de ta ligne."),
+        ("Supprimer des services Windows au hasard", "Le gain est invisible et le risque réel : mises à jour cassées, Wi-Fi ou son qui ne revient plus."),
+    ];
+
     /// <summary>Video settings of Fortnite, written in its own file while the game is closed. Reflex and replays are not in it: those stay in game.</summary>
-    public static List<Tweak> Fortnite(FortniteConfig config, int screenHz)
+    public static List<Tweak> Fortnite(FortniteConfig config, int screenHz, string gameProcess = FortniteFiles.ProcessName)
     {
         if (!config.Found) return [];
         const string main = FortniteFiles.MainSection;
@@ -145,7 +222,7 @@ public static class Catalog
         IniTweak Make(string id, string title, string why, string gain, bool recommended, params IniEdit[] edits) => new()
         {
             Id = id, Group = "Fortnite", Title = title, Why = why + " Jeu fermé, actif au prochain lancement.",
-            Gain = gain, Recommended = recommended, File = config.File, Edits = edits,
+            Gain = gain, Recommended = recommended, File = config.File, GameProcess = gameProcess, Edits = edits,
         };
 
         var list = new List<Tweak>
@@ -246,7 +323,7 @@ public static class Catalog
     private static string ShortTaskName(string name) =>
         Regex.Replace(name, @"(User)?S-1-5-[\d-]+.*$|[_ ]?\{[0-9A-Fa-f-]+\}.*$", "").Trim();
 
-    public static List<Tweak> Network(NetInfo? net, string? valorantExe, string? fortniteExe = null)
+    public static List<Tweak> Network(NetInfo? net, string? valorantExe, string? fortniteExe = null, IEnumerable<GameInfo>? library = null)
     {
         var list = new List<Tweak>();
         if (net is null) return list;
@@ -278,11 +355,12 @@ public static class Catalog
         ];
         list.AddRange(adapter.OfType<AdapterTweak>());
 
-        foreach (var (key, label, path) in Games(valorantExe, fortniteExe))
+        foreach (var (key, label, paths, qos, _) in Games(valorantExe, fortniteExe, library))
         {
-            var exe = Path.GetFileName(path);
+            if (!qos) continue;
+            var exe = Path.GetFileName(paths[0]);
             // Policy name from 1.0 kept for Valorant, so an existing policy is still found and removed.
-            var policy = key == "valorant" ? "FpsForgeValorant" : "ShanksitoFortnite";
+            var policy = key == "valorant" ? "FpsForgeValorant" : $"Shanksito{char.ToUpperInvariant(key[0])}{key[1..]}";
             list.Add(new CommandTweak
             {
                 Id = $"net_qos_{key}", Group = "Priorité", Title = $"Marquer le trafic {label} comme prioritaire",

@@ -22,6 +22,32 @@ public sealed partial class Shell
             page.Children.Add(Heading(group.Key));
             foreach (var tweak in group) page.Children.Add(TweakRow(tweak));
         }
+
+        // Per-game settings live on each game's page.
+        var perGame = _state.Data.GameWindows.Count;
+        if (perGame > 0)
+        {
+            var link = new DockPanel();
+            var open = Btn("Mes jeux", () => Show("games"), false, "device-gamepad-2");
+            open.Margin = new Thickness(12, 0, 0, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(open, Dock.Right);
+            link.Children.Add(open);
+            link.Children.Add(Badge("device-gamepad-2", "Neon", 34).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
+            link.Children.Add(Line($"{perGame} réglages propres à tes jeux", "GPU dédié, plein écran et priorité CPU se règlent jeu par jeu, sur la page de chaque jeu."));
+            page.Children.Add(Heading("Par jeu"));
+            page.Children.Add(Card(link));
+        }
+
+        // The honest part: what this app refuses to do, and why.
+        page.Children.Add(Heading("Ce qu'on ne fera jamais"));
+        foreach (var (title, why) in Catalog.Myths)
+        {
+            var row = new DockPanel();
+            row.Children.Add(Badge("x", "Accent", 30).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
+            row.Children.Add(Line(title, why));
+            page.Children.Add(Card(row));
+        }
         return page;
     }
 

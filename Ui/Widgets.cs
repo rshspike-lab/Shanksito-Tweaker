@@ -67,24 +67,22 @@ internal static class W
         TextWrapping = TextWrapping.Wrap,
     };
 
-    public static TextBlock Icon(string glyph, double size = 15, string color = "Muted") => new()
-    {
-        Text = glyph,
-        FontSize = size,
-        Foreground = B(color),
-        FontFamily = F("Icons"),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+    /// <summary>Line icon by Tabler name (or a legacy Segoe glyph, mapped).</summary>
+    public static FrameworkElement Icon(string icon, double size = 15, string color = "Muted") => Icons.Create(icon, size, B(color));
 
-    /// <summary>Round tinted badge holding an icon, for statuses.</summary>
+    public static FrameworkElement Icon(string icon, double size, Brush brush) => Icons.Create(icon, size, brush);
+
+    /// <summary>Round tinted badge holding an icon, ringed in its color like a neon tube.</summary>
     public static Border Badge(string glyph, string color, double size = 32) => new()
     {
         Width = size,
         Height = size,
         CornerRadius = new CornerRadius(size / 2),
-        Background = Tint(color, 0x24),
+        Background = Tint(color, 0x1F),
+        BorderBrush = Tint(color, 0x70),
+        BorderThickness = new Thickness(1),
         VerticalAlignment = VerticalAlignment.Center,
-        Child = Icon(glyph, size * 0.45, color).With(i => i.HorizontalAlignment = HorizontalAlignment.Center),
+        Child = Icon(glyph, size * 0.5, color).With(i => i.HorizontalAlignment = HorizontalAlignment.Center),
     };
 
     public static FrameworkElement Heading(string text)
@@ -168,7 +166,7 @@ internal static class W
     private static StackPanel IconLabel(string icon, string label)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock { Text = icon, FontFamily = F("Icons"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 0) });
+        row.Children.Add(Icons.Create(icon, 16).With(i => i.Margin = new Thickness(0, 0, 8, 0)));
         row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         return row;
     }
@@ -204,7 +202,7 @@ internal static class W
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Icon(glyph, 13, "Accent").With(i => i.Margin = new Thickness(0, 0, 8, 0)),
+                Icon(glyph, 15, "Neon").With(i => i.Margin = new Thickness(0, 0, 8, 0)),
                 Text(text, 12.5, "Muted").With(t => t.TextWrapping = TextWrapping.NoWrap),
             },
         },
@@ -214,7 +212,7 @@ internal static class W
     {
         var stack = new StackPanel();
         stack.Children.Add(Label(label));
-        stack.Children.Add(Display(value, 28, color).With(t => t.Margin = new Thickness(0, 6, 0, 0)));
+        stack.Children.Add(Motion.CountUp(Display(value, 28, color).With(t => t.Margin = new Thickness(0, 6, 0, 0))));
         if (sub is not null) stack.Children.Add(Text(sub, 12, "Muted").With(t => t.Margin = new Thickness(0, 2, 0, 0)));
         return Card(stack).With(c => c.Margin = new Thickness(0, 0, 10, 10));
     }
@@ -313,7 +311,7 @@ internal static class Motion
         shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, Normal) { BeginTime = begin, EasingFunction = Out });
     }
 
-    /// <summary>Brightens a card edge under the mouse. The brush is only made animatable once hovered.</summary>
+    /// <summary>Under the mouse a card lifts a little and its edge lights up neon. The brush is only made animatable once hovered.</summary>
     public static void HoverEdge(Border border)
     {
         if (!Enabled) return;
@@ -330,8 +328,33 @@ internal static class Motion
             border.SetValue(BaseEdgeProperty, rest);
             border.BorderBrush = new SolidColorBrush(rest);
         }
-        var lit = rest.A == 0xFF ? W.C("LineHi") : Color.FromArgb((byte)Math.Min(255, rest.A * 2), rest.R, rest.G, rest.B);
+        var neon = W.C("Neon");
+        var lit = rest.A == 0xFF ? Color.FromArgb(0x99, neon.R, neon.G, neon.B) : Color.FromArgb((byte)Math.Min(255, rest.A * 2), rest.R, rest.G, rest.B);
         ((SolidColorBrush)border.BorderBrush).BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(on ? lit : rest, Fast));
+        // The entrance animation may already own a translate transform: the lift reuses it.
+        if (border.RenderTransform is not TranslateTransform shift)
+            border.RenderTransform = shift = new TranslateTransform();
+        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(on ? -3 : 0, Fast) { EasingFunction = Out });
+    }
+
+    private static readonly DependencyProperty CountProperty = DependencyProperty.RegisterAttached("Count", typeof(double), typeof(Motion),
+        new PropertyMetadata(0.0, (d, e) =>
+        {
+            if (d is TextBlock t && t.Tag is (string prefix, string suffix)) t.Text = prefix + Math.Round((double)e.NewValue).ToString("0") + suffix;
+        }));
+
+    /// <summary>A figure that runs up to its value when it appears ("240 / 240 Hz" counts the first number). A still render keeps the final text.</summary>
+    public static TextBlock CountUp(TextBlock block)
+    {
+        if (!Enabled) return block;
+        var match = System.Text.RegularExpressions.Regex.Match(block.Text, @"^(\D*)(\d{1,5})(.*)$");
+        if (!match.Success) return block;
+        var target = double.Parse(match.Groups[2].Value);
+        if (target < 2) return block;
+        block.Tag = (match.Groups[1].Value, match.Groups[3].Value);
+        block.Loaded += (_, _) =>
+            block.BeginAnimation(CountProperty, new DoubleAnimation(0, target, TimeSpan.FromMilliseconds(Math.Min(1100, 500 + target * 3))) { EasingFunction = Out });
+        return block;
     }
 
     public static void FadeIn(UIElement element)
@@ -347,6 +370,7 @@ internal sealed class Toggle : CheckBox
     private const double Travel = 20;
     private TranslateTransform? _knob;
     private Border? _fill;
+    private Border? _halo;
 
     public Toggle() => Style = (Style)Application.Current.Resources["Switch"];
 
@@ -354,6 +378,7 @@ internal sealed class Toggle : CheckBox
     {
         base.OnApplyTemplate();
         _fill = GetTemplateChild("Fill") as Border;
+        _halo = GetTemplateChild("Halo") as Border;
         if (GetTemplateChild("Knob") is Border knob) knob.RenderTransform = _knob = new TranslateTransform();
         Sync(false);
     }
@@ -378,12 +403,18 @@ internal sealed class Toggle : CheckBox
         {
             _knob.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(on ? Travel : 0, Motion.Normal) { EasingFunction = Motion.Spring });
             _fill.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, Motion.Fast));
+            // A short flare of the halo when it switches on, then it settles.
+            _halo?.BeginAnimation(OpacityProperty, on
+                ? new DoubleAnimationUsingKeyFrames { KeyFrames = { new LinearDoubleKeyFrame(1, KeyTime.FromPercent(0.35)), new LinearDoubleKeyFrame(0.55, KeyTime.FromPercent(1)) }, Duration = TimeSpan.FromMilliseconds(500) }
+                : new DoubleAnimation(0, Motion.Fast));
             return;
         }
         _knob.BeginAnimation(TranslateTransform.XProperty, null);
         _fill.BeginAnimation(OpacityProperty, null);
+        _halo?.BeginAnimation(OpacityProperty, null);
         _knob.X = on ? Travel : 0;
         _fill.Opacity = on ? 1 : 0;
+        if (_halo is not null) _halo.Opacity = on ? 0.55 : 0;
     }
 }
 

@@ -12,7 +12,7 @@
     <Company>Shanksito</Company>
     <Authors>Shanksito</Authors>
     <Description>Shanksito Tweaker</Description>
-    <Version>1.2.0</Version>
+    <Version>1.4.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -30,6 +30,18 @@
 
   <ItemGroup>
     <Using Include="System.IO" />
+  </ItemGroup>
+
+  <!-- Game logos, inked for the dark theme. See THIRD-PARTY-NOTICES.md. -->
+  <ItemGroup>
+    <Resource Include="Assets\Games\*.png" />
+  </ItemGroup>
+
+  <!-- The promo video tool is its own project: none of it ships in the app. -->
+  <ItemGroup>
+    <Compile Remove="promo\**" />
+    <Page Remove="promo\**" />
+    <None Remove="promo\**" />
   </ItemGroup>
 
 </Project>

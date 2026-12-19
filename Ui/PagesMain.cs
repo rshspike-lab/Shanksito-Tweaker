@@ -62,9 +62,29 @@ public sealed partial class Shell
 
         page.Children.Add(Toolbar(
             Btn("Session de jeu", () => Show("session"), true, "\uE768"),
-            Btn("Appliquer tout le conseillé", () => ApplyAll(d.Windows.Concat(d.FortniteTweaks).Concat(d.Network).Concat(d.Services).Concat(d.Tasks).Concat(d.Startup), "home"), false, "\uE73E").With(b => b.IsEnabled = _state.Admin),
+            Btn("Appliquer tout le conseillé", () => ApplyAll(d.Windows.Concat(d.GameWindows).Concat(d.FortniteTweaks).Concat(d.Network).Concat(d.Services).Concat(d.Tasks).Concat(d.Startup), "home"), false, "\uE73E").With(b => b.IsEnabled = _state.Admin),
             Btn("Analyser", () => Rescan("home"), false, "\uE895"),
             Btn("Copier le rapport", CopyReport, false, "\uE8C8")).With(t => t.Margin = new Thickness(0, 4, 0, 10)));
+
+        // Shortcuts to each installed game, by its logo.
+        var mine = new List<(string Key, string Label)>();
+        if (d.Valo.Found || ValorantFiles.GameExe() is not null) mine.Add(("valorant", "Valorant"));
+        if (d.FortniteInstalled || d.Fortnite.Found) mine.Add(("fortnite", "Fortnite"));
+        mine.AddRange(d.Library.Where(g => g.Installed).Select(g => (g.Key, g.Label)));
+        if (mine.Count > 0)
+        {
+            page.Children.Add(Heading("Tes jeux"));
+            var strip = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var (key, label) in mine)
+            {
+                var go = Btn(label, () => Show(key));
+                go.Content = Icons.LogoBox(key, label, 132, 30);
+                go.Padding = new Thickness(18, 12, 18, 12);
+                go.ToolTip = $"Optimiser {label}";
+                strip.Children.Add(go);
+            }
+            page.Children.Add(strip);
+        }
 
         if (d.Sessions.Count >= 2)
         {

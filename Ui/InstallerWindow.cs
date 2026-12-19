@@ -24,14 +24,10 @@ public sealed class InstallerWindow : Window
         var mark = new Grid();
         mark.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = B("AccentGradient") });
         mark.Children.Add(new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1), BorderBrush = B("SheenEdge") });
-        mark.Children.Add(Icon("\uEB42", 21).With(i =>
-        {
-            i.Foreground = System.Windows.Media.Brushes.White;
-            i.HorizontalAlignment = HorizontalAlignment.Center;
-        }));
+        mark.Children.Add(Icon("droplet", 24, System.Windows.Media.Brushes.White).With(i => i.HorizontalAlignment = HorizontalAlignment.Center));
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(Display(Installer.Product, 25));
-        names.Children.Add(Label($"Version {Installer.Version} · Valorant · Fortnite", "Faint", 11));
+        names.Children.Add(Label($"Version {Installer.Version} · {ShanksitoTweaker.Core.Games.SupportedCount} jeux", "Faint", 11));
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 22) };
         brand.Children.Add(new Border { Width = 46, Height = 46, Margin = new Thickness(0, 0, 14, 0), Child = mark });
         brand.Children.Add(names);

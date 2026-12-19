@@ -58,6 +58,8 @@ public sealed class Snapshot
     public string? RestartAdapter { get; set; }
     public string? IniPath { get; set; }
     public string IniProcess { get; set; } = "";
+    /// <summary>Backups from 1.1 have no format: they were all INI files.</summary>
+    public string IniFormat { get; set; } = nameof(SettingsFormat.Ini);
     public List<IniSnap> Ini { get; set; } = [];
 }
 

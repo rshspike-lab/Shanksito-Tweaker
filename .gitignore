@@ -9,3 +9,9 @@ release/
 # Tools
 .vs/
 *.user
+
+# Promo videos: rendered files and stills taken from this PC
+promo/out/
+promo/assets/
+promo/*.log
+promo/*.err

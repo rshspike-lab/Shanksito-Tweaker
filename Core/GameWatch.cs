@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace ShanksitoTweaker.Core;
 
@@ -35,19 +36,13 @@ public sealed class MatchReport
 /// <summary>While a game runs: GPU and ping samples from outside. It only looks up process names, never opens the game.</summary>
 public sealed class GameWatcher(ISystemApi sys, Action<MatchReport> finished) : IDisposable
 {
-    public static readonly (string Process, string Label)[] Games =
-    [
-        ("VALORANT-Win64-Shipping", "Valorant"),
-        (FortniteFiles.ProcessName, "Fortnite"),
-    ];
-
     private readonly CancellationTokenSource _stop = new();
     private readonly List<MatchSample> _gpu = [];
     private readonly List<double> _pings = [];
     private DateTime _started;
     private string? _game;
 
-    public string[] ProcessNames { get; init; } = Games.Select(g => g.Process).ToArray();
+    public string[] ProcessNames { get; init; } = Games.Watched.Select(g => g.Process).Distinct().ToArray();
     public int PollSeconds { get; init; } = 5;
     public double MinMinutes { get; init; } = 1;
     public Action? GameStarted { get; init; }
@@ -55,18 +50,43 @@ public sealed class GameWatcher(ISystemApi sys, Action<MatchReport> finished) : 
     public static string Folder => Path.Combine(BackupStore.DefaultDir, "matches");
 
     /// <summary>Any supported game.</summary>
-    public static bool GameRunning() => Running(Games.Select(g => g.Process)) is not null;
+    public static bool GameRunning() => Running(Games.Watched.Select(g => g.Process).Distinct()) is not null;
+
+    public static bool GameRunning(string label) =>
+        Running(Games.Watched.Where(g => g.Label == label).Select(g => g.Process).Distinct()) is not null;
 
     public static string Label(string process) =>
-        Games.FirstOrDefault(g => g.Process.Equals(process, StringComparison.OrdinalIgnoreCase)).Label ?? process;
+        Games.Watched.FirstOrDefault(g => g.Process.Equals(process, StringComparison.OrdinalIgnoreCase))?.Label ?? process;
+
+    /// <summary>A shared exe such as javaw only counts when its window title names the game.</summary>
+    public static bool Matches(string process, string windowTitle)
+    {
+        var rule = Games.Watched.FirstOrDefault(g => g.Process.Equals(process, StringComparison.OrdinalIgnoreCase));
+        return rule?.Title is not { } title || Regex.IsMatch(windowTitle, title, RegexOptions.IgnoreCase);
+    }
 
     private static string? Running(IEnumerable<string> names)
     {
         foreach (var name in names)
         {
             var found = Process.GetProcessesByName(name);
-            foreach (var p in found) p.Dispose();
-            if (found.Length > 0) return name;
+            var hit = false;
+            foreach (var p in found)
+            {
+                using (p)
+                {
+                    if (hit) continue;
+                    try
+                    {
+                        hit = Matches(name, p.MainWindowTitle);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Exited between the listing and the read.
+                    }
+                }
+            }
+            if (hit) return name;
         }
         return null;
     }

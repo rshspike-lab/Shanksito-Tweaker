@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ShanksitoTweaker.Core;
 using ShanksitoTweaker.Ui;
@@ -13,7 +14,7 @@ public sealed partial class Shell
     private UIElement SessionPage()
     {
         var d = _state.Data;
-        var page = W.Page("Session de jeu", "Vérifie que tout est prêt, ferme ce qui gêne, lance ton jeu. GPU et ping sont suivis tout seuls pendant une partie de Valorant ou de Fortnite tant que Shanksito Tweaker reste ouvert.");
+        var page = W.Page("Session de jeu", $"Vérifie que tout est prêt, ferme ce qui gêne, lance ton jeu. GPU et ping sont suivis tout seuls pendant tes parties, sur les {Games.SupportedCount} jeux pris en charge, tant que Shanksito Tweaker reste ouvert.");
 
         page.Children.Add(Heading("Prêt à jouer ?"));
         var checks = new UniformGrid { Columns = 2 };
@@ -50,10 +51,10 @@ public sealed partial class Shell
             list.Children.Add(Card(row));
         }
 
-        // Fortnite starts through the Epic launcher: closing it right before would race the launch.
-        async Task CloseChosen(bool keepEpic = false)
+        // A game started through Steam or Epic needs its launcher: closing it right before would race the launch.
+        async Task CloseChosen(string? keep = null)
         {
-            var chosen = boxes.Where(b => b.Box.IsChecked == true && !(keepEpic && b.App.Label == GameSession.EpicLabel)).Select(b => b.App).ToList();
+            var chosen = boxes.Where(b => b.Box.IsChecked == true && b.App.Label != keep).Select(b => b.App).ToList();
             if (chosen.Count == 0) return;
             var freed = chosen.Sum(a => a.Megabytes);
             SetStatus("Fermeture des applis…");
@@ -64,31 +65,34 @@ public sealed partial class Shell
         }
 
         var client = GameLauncher.RiotClient();
+        var launchers = new List<(string Key, string Label, string? Keep, Func<bool> Start)>();
+        if (client is not null && (d.Valo.Found || ValorantFiles.GameExe() is not null)) launchers.Add(("valorant", "Valorant", null, () => { GameLauncher.LaunchValorant(client); return true; }));
+        if (d.FortniteInstalled) launchers.Add(("fortnite", "Fortnite", GameSession.EpicLabel, () => { GameLauncher.LaunchFortnite(); return true; }));
+        foreach (var game in d.Library.Where(g => g.Installed && g.Launch is not null))
+            launchers.Add((game.Key, game.Label, game.KeepOpen, () => GameLauncher.Launch(game)));
+
+        page.Children.Add(Heading("Préparer et lancer"));
+        if (launchers.Count == 0)
+            page.Children.Add(Text("Aucun jeu à lancer d'ici : lance ton jeu toi-même, la surveillance s'active quand même.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
+        var games = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var (key, label, keep, start) in launchers)
+        {
+            var launch = Btn(label, async () =>
+            {
+                await CloseChosen(keep);
+                SetStatus(start() ? $"{label} se lance. Bon jeu." : $"{label} : lancement impossible d'ici, ouvre ton launcher.");
+                Show("session");
+            });
+            // The game's own logo on the button, with a play mark.
+            var face = new StackPanel { Orientation = Orientation.Horizontal };
+            face.Children.Add(Icon("player-play", 16, "Neon").With(i => i.Margin = new Thickness(0, 0, 10, 0)));
+            face.Children.Add(Icons.LogoBox(key, label, 118, 24));
+            launch.Content = face;
+            launch.Padding = new Thickness(14, 10, 16, 10);
+            games.Children.Add(launch);
+        }
+        page.Children.Add(games);
         var buttons = new List<UIElement>();
-        // A PC with only Fortnite gets no dead Valorant button.
-        if (client is not null || !d.FortniteInstalled)
-        {
-            var launch = Btn("Préparer et lancer Valorant", async () =>
-            {
-                await CloseChosen();
-                GameLauncher.LaunchValorant(client!);
-                SetStatus("Valorant se lance. Bon jeu.");
-                Show("session");
-            }, true, "\uE768");
-            launch.IsEnabled = client is not null;
-            buttons.Add(launch);
-        }
-        if (d.FortniteInstalled)
-        {
-            buttons.Add(Btn("Préparer et lancer Fortnite", async () =>
-            {
-                await CloseChosen(keepEpic: true);
-                GameLauncher.LaunchFortnite();
-                SetStatus("Fortnite se lance par Epic. Bon jeu.");
-                Show("session");
-            }, true, "\uE768"));
-        }
-        if (client is null && !d.FortniteInstalled) page.Children.Add(Text("Aucun jeu trouvé : lance ton jeu toi-même, la surveillance s'active quand même.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
         var reopen = Btn($"Rouvrir mes applis ({_state.ClosedApps.Distinct().Count()})", () =>
         {
             foreach (var path in _state.ClosedApps.Distinct()) GameLauncher.OpenUnelevated(path);
@@ -142,12 +146,18 @@ public sealed partial class Shell
     private UIElement ValorantPage()
     {
         var v = _state.Data.Valo;
-        var page = W.Page("Réglages Valorant", "Ces réglages sont synchronisés par Riot : ils se changent dans le jeu, jamais dans un fichier. Règle, quitte le jeu, puis clique Analyser.");
+        var page = GameHead("valorant", "Valorant", "Ces réglages sont synchronisés par Riot : ils se changent dans le jeu, jamais dans un fichier. Règle, quitte le jeu, puis clique Analyser.");
         page.Children.Add(Toolbar(Btn("Analyser", () => Rescan("valorant"), true, "\uE895")));
 
         void Check(string label, string want, string? seen, bool? ok) => page.Children.Add(SettingRow(label, want, seen, ok));
 
         var limit = v.LimitAlways is null ? null : v.LimitAlways == true ? $"activée, {v.MaxAlways:0} FPS" : "désactivée";
+        var windows = TweaksFor("valorant");
+        if (windows.Count > 0)
+        {
+            page.Children.Add(Heading("Réglages Windows pour Valorant"));
+            foreach (var tweak in windows) page.Children.Add(TweakRow(tweak));
+        }
         page.Children.Add(Heading("Vidéo > Général"));
         Check("Limiter les FPS en permanence", "Désactivé, ou au-dessus de ta fréquence d'écran", limit, v.LimitAlways is null ? null : v.LimitAlways == false || v.MaxAlways > 144);
         Check("Mode d'affichage", "Plein écran", v.FullscreenMode is null ? null : v.FullscreenMode == 0 ? "plein écran" : "fenêtré", v.FullscreenMode is null ? null : v.FullscreenMode == 0);
@@ -191,11 +201,189 @@ public sealed partial class Shell
         return Card(row);
     }
 
+    /// <summary>Tweaks tied to one game: its settings file, plus its Windows and network rows.</summary>
+    private List<Tweak> TweaksFor(string key) =>
+        _state.Data.GameTweaks.Where(t => t.Group.Equals(GameGroup(key), StringComparison.OrdinalIgnoreCase))
+            .Concat(_state.Data.GameWindows.Concat(_state.Data.Network).Where(t => t.Id.EndsWith("_" + key, StringComparison.Ordinal)))
+            .ToList();
+
+    /// <summary>Each game's neon tint, for the glow behind its logo.</summary>
+    private static string GameColor(string key) => key switch
+    {
+        "valorant" or "apex" => "Accent",
+        "fortnite" or "rocketleague" => "Info",
+        "minecraft" => "Good",
+        "roblox" => "Neon",
+        "lol" => "Warn",
+        "cs2" => "Accent2",
+        _ => "Violet",
+    };
+
+    /// <summary>The game's logo on a soft halo of its color.</summary>
+    private static Grid LogoPlate(string key, string label, double width, double height, double logoWidth, double logoHeight)
+    {
+        var plate = new Grid { Width = width, Height = height };
+        // Fades out before the edges, so no box shows around the logo.
+        var glow = new RadialGradientBrush { RadiusX = 0.5, RadiusY = 0.5 };
+        glow.GradientStops.Add(new GradientStop(Tint(GameColor(key), 0x42).Color, 0));
+        glow.GradientStops.Add(new GradientStop(Tint(GameColor(key), 0x14).Color, 0.55));
+        glow.GradientStops.Add(new GradientStop(Tint(GameColor(key), 0).Color, 1));
+        glow.Freeze();
+        plate.Children.Add(new Border { Background = glow });
+        plate.Children.Add(Icons.LogoBox(key, label, logoWidth, logoHeight).With(l => l.HorizontalAlignment = HorizontalAlignment.Center));
+        return plate;
+    }
+
+    /// <summary>Game page head: the logo as the title, then the intro.</summary>
+    private static StackPanel GameHead(string key, string label, string intro)
+    {
+        var page = new StackPanel();
+        var head = LogoPlate(key, label, 420, 120, 360, 92).With(p =>
+        {
+            p.HorizontalAlignment = HorizontalAlignment.Left;
+            p.Margin = new Thickness(-24, -6, 0, 6);
+        });
+        page.Children.Add(head);
+        page.Children.Add(Text(intro, 13.5, "Muted").With(t =>
+        {
+            t.Margin = new Thickness(0, 0, 0, 20);
+            t.MaxWidth = 860;
+            t.HorizontalAlignment = HorizontalAlignment.Left;
+            t.LineHeight = 20;
+        }));
+        return page;
+    }
+
+    private static string GameGroup(string key) => key switch
+    {
+        "minecraft" => "Minecraft",
+        "roblox" => "Roblox",
+        "fortnite" => "Fortnite",
+        _ => key,
+    };
+
+    private UIElement GamesPage()
+    {
+        var d = _state.Data;
+        var page = W.Page("Mes jeux", $"{Games.SupportedCount} jeux pris en charge. Chaque jeu a sa page : ce qui est détecté, ce que l'app règle pour toi dans Windows, et ce qui se règle dans le jeu.");
+        var cards = new List<(bool Installed, string Key, string Label, string Glyph, string Platform, string Summary, Genre Genre)>();
+        string Summary(string key, bool installed, bool canWrite)
+        {
+            if (!installed) return "Pas trouvé sur ce PC : conseils seulement.";
+            var open = TweaksFor(key).Count(t => t.Recommended && !_state.IsApplied(t));
+            if (open > 0) return $"{open} réglage{(open > 1 ? "s" : "")} conseillé{(open > 1 ? "s" : "")} à appliquer";
+            return canWrite ? "Tout est réglé" : "Réglages Windows faits, le reste se règle en jeu";
+        }
+        var valorant = d.Valo.Found || ValorantFiles.GameExe() is not null;
+        cards.Add((valorant, "valorant", "Valorant", "\uE790", "Riot", Summary("valorant", valorant, false), Genre.Shooter));
+        var fortnite = d.FortniteInstalled || d.Fortnite.Found;
+        cards.Add((fortnite, "fortnite", "Fortnite", "\uE945", "Epic", Summary("fortnite", fortnite, true), Genre.Shooter));
+        foreach (var game in d.Library)
+        {
+            var glyph = GamePages.First(p => p.Key == game.Key).Icon;
+            cards.Add((game.Installed, game.Key, game.Label, glyph, game.Installed ? game.Platform : "", Summary(game.Key, game.Installed, game.FileTweaks.Count > 0), game.Genre));
+        }
+
+        var installedCount = cards.Count(c => c.Installed);
+        page.Children.Add(Heading(installedCount == 0 ? "Aucun jeu trouvé sur ce PC" : $"Sur ce PC · {installedCount}"));
+        var grid = new UniformGrid { Columns = 2 };
+        foreach (var (installed, key, label, _, platform, summary, _) in cards.Where(c => c.Installed))
+        {
+            var row = new DockPanel();
+            row.Children.Add(LogoPlate(key, label, 196, 82, 168, 54).With(p =>
+            {
+                p.Margin = new Thickness(-6, -4, 16, -4);
+                if (!installed) p.Opacity = 0.5;
+            }));
+            var open = Btn(installed ? "Optimiser" : "Voir", () => Show(key), installed, installed ? "bolt" : "arrow-right");
+            open.Margin = new Thickness(10, 0, 0, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(open, Dock.Right);
+            row.Children.Add(open);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var head = new WrapPanel();
+            head.Children.Add(Text(label, 14.5, "Text", true));
+            head.Children.Add(Pill(installed ? platform : "pas installé", installed ? "Good" : "Muted"));
+            text.Children.Add(head);
+            text.Children.Add(Text(summary, 12.5, summary.Contains("à appliquer") ? "Warn" : "Muted").With(t => t.Margin = new Thickness(0, 5, 0, 0)));
+            row.Children.Add(text);
+            grid.Children.Add(Card(row).With(c => c.Margin = new Thickness(0, 0, 10, 10)));
+        }
+        page.Children.Add(grid);
+
+        // Everything else the app knows, by kind of game: one click opens the guide.
+        foreach (var genre in cards.Where(c => !c.Installed).GroupBy(c => c.Genre).OrderBy(g => g.Key))
+        {
+            page.Children.Add(Heading($"{GameCatalog.GenreLabel(genre.Key)} · {genre.Count()}"));
+            var chips = new WrapPanel();
+            foreach (var (_, key, label, _, _, _, g) in genre.OrderBy(c => c.Label))
+            {
+                var chip = Btn(label, () => Show(key), false, GenreIcon(g));
+                chip.Padding = new Thickness(13, 8, 15, 8);
+                chips.Children.Add(chip);
+            }
+            page.Children.Add(chips);
+        }
+        page.Children.Add(Text("L'app n'écrit que dans les fichiers de réglages de Fortnite, Minecraft Java et Roblox, jeu fermé, après les avoir lus et sauvegardés. Les autres jeux gardent leurs réglages en ligne ou dans un format non vérifié : l'app règle Windows pour eux et te dit quoi changer en jeu.", 12.5, "Faint")
+            .With(t => t.Margin = new Thickness(0, 10, 0, 0)));
+        return page;
+    }
+
+    private UIElement GamePage(GameInfo game)
+    {
+        var page = GameHead(game.Key, game.Label, game.Intro);
+        var tweaks = TweaksFor(game.Key);
+        var running = game.FileTweaks.Count > 0 && GameWatcher.GameRunning(game.Label);
+        var buttons = new List<UIElement>();
+        if (tweaks.Count > 0)
+            buttons.Add(Btn("Appliquer les conseillés", () => ApplyAll(tweaks, game.Key), true, "\uE73E").With(b => b.IsEnabled = !running));
+        if (game.Installed && game.Launch is not null)
+            buttons.Add(Btn($"Lancer {game.Label}", () => SetStatus(GameLauncher.Launch(game) ? $"{game.Label} se lance. Bon jeu." : "Lancement impossible d'ici : ouvre ton launcher."), tweaks.Count == 0, "\uE768"));
+        buttons.Add(Btn("Analyser", () => Rescan(game.Key), false, "\uE895"));
+        page.Children.Add(Toolbar([.. buttons]));
+
+        var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        chips.Children.Add(Chip(game.Installed ? "\uE73E" : "\uE711", game.Installed ? $"Installé · {game.Platform}" : "Pas trouvé sur ce PC"));
+        if (game.SettingsFile is not null) chips.Children.Add(Chip("\uE8B7", Path.GetFileName(game.SettingsFile)));
+        if (game.Exes.Count > 1) chips.Children.Add(Chip("\uE950", $"{game.Exes.Count} exe suivis"));
+        page.Children.Add(chips);
+        if (running)
+            page.Children.Add(Text($"{game.Label} est ouvert : ferme-le avant de changer ses réglages, sinon il les écrase en quittant.", 12.5, "Warn").With(t => t.Margin = new Thickness(0, 0, 0, 8)));
+
+        if (game.Detected.Count > 0)
+        {
+            page.Children.Add(Heading(game.SettingsFile is { } file ? $"Détecté · modifié le {File.GetLastWriteTime(file):dd/MM à HH:mm}" : "Détecté"));
+            foreach (var x in game.Detected) page.Children.Add(SettingRow(x.Label, x.Want, x.Seen, x.Ok));
+        }
+        if (tweaks.Count > 0)
+        {
+            page.Children.Add(Heading("Réglages à appliquer"));
+            foreach (var tweak in tweaks) page.Children.Add(TweakRow(tweak));
+        }
+        if (game.InGame.Count > 0)
+        {
+            page.Children.Add(Heading("Dans le jeu"));
+            foreach (var item in game.InGame) page.Children.Add(SettingRow(item.Label, item.Want, null, null));
+        }
+        if (game.Advice.Count > 0)
+        {
+            page.Children.Add(Heading("Conseils"));
+            foreach (var item in game.Advice)
+            {
+                var row = new DockPanel();
+                row.Children.Add(Badge("\uE945", "Info", 30).With(b => b.Margin = new Thickness(0, 0, 14, 0)));
+                row.Children.Add(Line(item.Label, item.Want));
+                page.Children.Add(Card(row));
+            }
+        }
+        return page;
+    }
+
     private UIElement FortnitePage()
     {
         var d = _state.Data;
         var f = d.Fortnite;
-        var page = W.Page("Réglages Fortnite", "Fortnite range ses réglages vidéo dans un fichier sur ce PC : Shanksito Tweaker peut les changer quand le jeu est fermé. Chaque changement est sauvegardé et annulable dans Historique.");
+        var page = GameHead("fortnite", "Fortnite", "Fortnite range ses réglages vidéo dans un fichier sur ce PC : Shanksito Tweaker peut les changer quand le jeu est fermé. Chaque changement est sauvegardé et annulable dans Historique.");
         var running = FortniteFiles.Running();
         page.Children.Add(Toolbar(
             Btn("Appliquer les conseillés", () => ApplyAll(d.FortniteTweaks, "fortnite"), true, "\uE73E").With(b => b.IsEnabled = f.Found && !running),
@@ -224,7 +412,7 @@ public sealed partial class Shell
         Check("Résolution", native.Length == 0 ? "Résolution native de ton écran" : native, f.Resolution, f.Resolution == native && native.Length > 0 ? true : null);
 
         page.Children.Add(Heading("Réglages à appliquer"));
-        foreach (var tweak in d.FortniteTweaks) page.Children.Add(TweakRow(tweak));
+        foreach (var tweak in TweaksFor("fortnite")) page.Children.Add(TweakRow(tweak));
 
         page.Children.Add(Heading("Dans le jeu"));
         Check("Enregistrer les replays", "Désactivé : l'enregistrement tourne en fond pendant toute la partie et prend du CPU", null, null);

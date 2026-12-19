@@ -5,26 +5,28 @@
              xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
              mc:Ignorable="po">
   <Application.Resources>
-    <!-- Palette. Code reads the colors as "<Name>Color" and the brushes as "<Name>". -->
-    <Color x:Key="BgColor">#0A0D12</Color>
-    <Color x:Key="SideColor">#0D1118</Color>
-    <Color x:Key="PanelColor">#121721</Color>
-    <Color x:Key="RaisedColor">#1A2030</Color>
-    <Color x:Key="HoverColor">#232A3C</Color>
-    <Color x:Key="LineColor">#222A38</Color>
-    <Color x:Key="LineHiColor">#36425A</Color>
-    <Color x:Key="TextColor">#EEF2F8</Color>
-    <Color x:Key="MutedColor">#8B97AA</Color>
-    <Color x:Key="FaintColor">#5A6579</Color>
-    <Color x:Key="AccentColor">#FF4D5E</Color>
-    <Color x:Key="Accent2Color">#FF8A3D</Color>
-    <Color x:Key="GoodColor">#34D399</Color>
-    <Color x:Key="WarnColor">#FBBF24</Color>
-    <Color x:Key="InfoColor">#60A5FA</Color>
+    <!-- Neon palette. Code reads the colors as "<Name>Color" and the brushes as "<Name>". -->
+    <Color x:Key="BgColor">#05060B</Color>
+    <Color x:Key="SideColor">#080A13</Color>
+    <Color x:Key="PanelColor">#0D111F</Color>
+    <Color x:Key="RaisedColor">#141A2D</Color>
+    <Color x:Key="HoverColor">#1C2440</Color>
+    <Color x:Key="LineColor">#1B2340</Color>
+    <Color x:Key="LineHiColor">#33407A</Color>
+    <Color x:Key="TextColor">#F2F5FF</Color>
+    <Color x:Key="MutedColor">#8E99BD</Color>
+    <Color x:Key="FaintColor">#58628A</Color>
+    <Color x:Key="AccentColor">#FF3D71</Color>
+    <Color x:Key="Accent2Color">#FF9A3D</Color>
+    <Color x:Key="NeonColor">#22E8FF</Color>
+    <Color x:Key="VioletColor">#A855F7</Color>
+    <Color x:Key="GoodColor">#2CF5A6</Color>
+    <Color x:Key="WarnColor">#FFC83D</Color>
+    <Color x:Key="InfoColor">#3DB8FF</Color>
 
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Side" Color="{StaticResource SideColor}" po:Freeze="True"/>
-    <SolidColorBrush x:Key="Panel" Color="{StaticResource PanelColor}" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Panel" Color="#E00D111F" po:Freeze="True"/>
     <SolidColorBrush x:Key="Raised" Color="{StaticResource RaisedColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Panel2" Color="{StaticResource RaisedColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Hover" Color="{StaticResource HoverColor}" po:Freeze="True"/>
@@ -35,6 +37,8 @@
     <SolidColorBrush x:Key="Faint" Color="{StaticResource FaintColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Accent2" Color="{StaticResource Accent2Color}" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Neon" Color="{StaticResource NeonColor}" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Violet" Color="{StaticResource VioletColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Good" Color="{StaticResource GoodColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Warn" Color="{StaticResource WarnColor}" po:Freeze="True"/>
     <SolidColorBrush x:Key="Info" Color="{StaticResource InfoColor}" po:Freeze="True"/>
@@ -43,13 +47,18 @@
       <GradientStop Color="{StaticResource AccentColor}" Offset="0"/>
       <GradientStop Color="{StaticResource Accent2Color}" Offset="1"/>
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="GoodGradient" StartPoint="0,0" EndPoint="1,0" po:Freeze="True">
-      <GradientStop Color="#2BC48A" Offset="0"/>
-      <GradientStop Color="#4ADEB0" Offset="1"/>
+    <!-- The signature neon sweep: pink, violet, cyan. -->
+    <LinearGradientBrush x:Key="NeonGradient" StartPoint="0,0" EndPoint="1,0" po:Freeze="True">
+      <GradientStop Color="{StaticResource AccentColor}" Offset="0"/>
+      <GradientStop Color="{StaticResource VioletColor}" Offset="0.5"/>
+      <GradientStop Color="{StaticResource NeonColor}" Offset="1"/>
     </LinearGradientBrush>
-    <!-- Top-lit edge: gives buttons and the logo some depth without any shader effect. -->
+    <LinearGradientBrush x:Key="GoodGradient" StartPoint="0,0" EndPoint="1,0" po:Freeze="True">
+      <GradientStop Color="{StaticResource GoodColor}" Offset="0"/>
+      <GradientStop Color="{StaticResource NeonColor}" Offset="1"/>
+    </LinearGradientBrush>
     <LinearGradientBrush x:Key="SheenEdge" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
-      <GradientStop Color="#40FFFFFF" Offset="0"/>
+      <GradientStop Color="#50FFFFFF" Offset="0"/>
       <GradientStop Color="#00FFFFFF" Offset="0.6"/>
     </LinearGradientBrush>
 
@@ -59,8 +68,9 @@
     <FontFamily x:Key="LabelFont">Bahnschrift SemiCondensed, Bahnschrift, Segoe UI</FontFamily>
 
     <CubicEase x:Key="EaseOut" EasingMode="EaseOut" po:Freeze="True"/>
+    <BackEase x:Key="Spring" EasingMode="EaseOut" Amplitude="0.4" po:Freeze="True"/>
 
-    <!-- Secondary button: fill and edge glide on hover, a light press. -->
+    <!-- Secondary button: dark glass, the edge lights up cyan under the mouse. -->
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="FontFamily" Value="{StaticResource TextFont}"/>
@@ -72,8 +82,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" CornerRadius="9" BorderThickness="1" Padding="{TemplateBinding Padding}"
-                    Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" RenderTransformOrigin="0.5,0.5">
+            <Border x:Name="Box" CornerRadius="10" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                    Background="#B3141A2D" BorderBrush="{StaticResource LineHi}" RenderTransformOrigin="0.5,0.5">
               <Border.RenderTransform>
                 <ScaleTransform/>
               </Border.RenderTransform>
@@ -84,18 +94,16 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
-                                      To="{StaticResource HoverColor}" Duration="0:0:0.14"/>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)"
-                                      To="{StaticResource LineHiColor}" Duration="0:0:0.14"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#E61C2440" Duration="0:0:0.14"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="{StaticResource NeonColor}" Duration="0:0:0.14"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" Duration="0:0:0.2"/>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" Duration="0:0:0.2"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" Duration="0:0:0.22"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" Duration="0:0:0.22"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
@@ -104,22 +112,22 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.965" Duration="0:0:0.08"/>
-                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.965" Duration="0:0:0.08"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.08"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.08"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOut}"/>
-                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOut}"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" Duration="0:0:0.3" EasingFunction="{StaticResource Spring}"/>
+                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" Duration="0:0:0.3" EasingFunction="{StaticResource Spring}"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Box" Property="Opacity" Value="0.42"/>
+                <Setter TargetName="Box" Property="Opacity" Value="0.4"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -127,7 +135,7 @@
       </Setter>
     </Style>
 
-    <!-- Main action: brand gradient, a sheen that fades in on hover. -->
+    <!-- Main action: brand gradient with a neon halo that swells on hover. -->
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Template">
@@ -137,9 +145,13 @@
               <Grid.RenderTransform>
                 <ScaleTransform/>
               </Grid.RenderTransform>
-              <Border CornerRadius="9" Background="{StaticResource AccentGradient}"/>
-              <Border x:Name="Shine" CornerRadius="9" Background="White" Opacity="0"/>
-              <Border CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource SheenEdge}"/>
+              <Border x:Name="Halo" CornerRadius="10" Background="{StaticResource AccentGradient}">
+                <Border.Effect>
+                  <DropShadowEffect Color="{StaticResource AccentColor}" ShadowDepth="0" BlurRadius="16" Opacity="0.45"/>
+                </Border.Effect>
+              </Border>
+              <Border x:Name="Shine" CornerRadius="10" Background="White" Opacity="0"/>
+              <Border CornerRadius="10" BorderThickness="1" BorderBrush="{StaticResource SheenEdge}"/>
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
@@ -147,14 +159,18 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" To="0.13" Duration="0:0:0.14"/>
+                      <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" To="0.14" Duration="0:0:0.14"/>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" To="0.9" Duration="0:0:0.2"/>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" To="28" Duration="0:0:0.2"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" Duration="0:0:0.2"/>
+                      <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" Duration="0:0:0.25"/>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.Opacity)" Duration="0:0:0.3"/>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="(UIElement.Effect).(DropShadowEffect.BlurRadius)" Duration="0:0:0.3"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
@@ -163,22 +179,23 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.965" Duration="0:0:0.08"/>
-                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.965" Duration="0:0:0.08"/>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.08"/>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.08"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOut}"/>
-                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOut}"/>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" Duration="0:0:0.3" EasingFunction="{StaticResource Spring}"/>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" Duration="0:0:0.3" EasingFunction="{StaticResource Spring}"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Root" Property="Opacity" Value="0.42"/>
+                <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
+                <Setter TargetName="Halo" Property="Effect" Value="{x:Null}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -186,37 +203,36 @@
       </Setter>
     </Style>
 
-    <!-- Quiet action inside cards: no fill until hovered. -->
+    <!-- Quiet action inside cards: no fill until hovered, then a cyan wash. -->
     <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="Padding" Value="12,7"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="#00FFFFFF">
+            <Border x:Name="Box" CornerRadius="9" Padding="{TemplateBinding Padding}" Background="#00FFFFFF">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                <Setter Property="Foreground" Value="{StaticResource Neon}"/>
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)"
-                                      To="{StaticResource RaisedColor}" Duration="0:0:0.14"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" To="#2222E8FF" Duration="0:0:0.14"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" Duration="0:0:0.2"/>
+                      <ColorAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="(Border.Background).(SolidColorBrush.Color)" Duration="0:0:0.22"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Box" Property="Opacity" Value="0.42"/>
+                <Setter TargetName="Box" Property="Opacity" Value="0.4"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -224,34 +240,29 @@
       </Setter>
     </Style>
 
-    <!-- Sidebar entry. The selected state is plain setters, so a still render is right;
-         the entry animation only plays on a real selection. -->
-    <Style x:Key="Nav" TargetType="RadioButton">
+    <!-- Section tab of the top bar: the neon underline grows from the middle when selected. -->
+    <Style x:Key="TopTab" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="FontFamily" Value="{StaticResource TextFont}"/>
       <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Grid Margin="0,0,0,2" Background="#00FFFFFF">
-              <Border x:Name="Hover" CornerRadius="9" Background="{StaticResource Raised}" Opacity="0"/>
-              <Border x:Name="Box" CornerRadius="9" Opacity="0">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                    <GradientStop Color="#2EFF4D5E" Offset="0"/>
-                    <GradientStop Color="#08FF4D5E" Offset="1"/>
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
-              <Border x:Name="Bar" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"
-                      Background="{StaticResource AccentGradient}" Opacity="0" RenderTransformOrigin="0.5,0.5">
+            <Grid Background="#00FFFFFF" Margin="2,0">
+              <Border x:Name="Hover" CornerRadius="10" Margin="0,10" Background="{StaticResource Raised}" Opacity="0"/>
+              <ContentPresenter Margin="14,0" VerticalAlignment="Center"/>
+              <Border x:Name="Bar" Height="3" CornerRadius="2" VerticalAlignment="Bottom" Margin="10,0" Background="{StaticResource NeonGradient}"
+                      Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform>
                   <ScaleTransform/>
                 </Border.RenderTransform>
+                <Border.Effect>
+                  <DropShadowEffect Color="{StaticResource VioletColor}" ShadowDepth="0" BlurRadius="12" Opacity="0.9"/>
+                </Border.Effect>
               </Border>
-              <ContentPresenter Margin="14,7,12,7"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -259,7 +270,7 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.7" Duration="0:0:0.12"/>
+                      <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.8" Duration="0:0:0.12"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
@@ -273,19 +284,17 @@
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Foreground" Value="{StaticResource Text}"/>
-                <Setter TargetName="Box" Property="Opacity" Value="1"/>
                 <Setter TargetName="Bar" Property="Opacity" Value="1"/>
                 <Trigger.EnterActions>
-                  <BeginStoryboard x:Name="NavIn">
+                  <BeginStoryboard x:Name="TabIn">
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Box" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.22"/>
-                      <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
-                                       From="0" To="1" Duration="0:0:0.28" EasingFunction="{StaticResource EaseOut}"/>
+                      <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                       From="0" To="1" Duration="0:0:0.35" EasingFunction="{StaticResource Spring}"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
-                  <RemoveStoryboard BeginStoryboardName="NavIn"/>
+                  <RemoveStoryboard BeginStoryboardName="TabIn"/>
                 </Trigger.ExitActions>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -294,7 +303,52 @@
       </Setter>
     </Style>
 
-    <!-- Template of Ui.Toggle: the knob and the fill are moved from code, and only on a real change. -->
+    <!-- Page pill under the top bar: lit neon edge and halo when it is the page in view. -->
+    <Style x:Key="SubTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontFamily" Value="{StaticResource TextFont}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Grid Margin="0,0,8,0">
+              <Border x:Name="Base" CornerRadius="18" Background="#80141A2D" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
+              <Border x:Name="Lit" CornerRadius="18" BorderBrush="{StaticResource NeonGradient}" BorderThickness="1.5" Background="#1FFF3D71" Opacity="0">
+                <Border.Effect>
+                  <DropShadowEffect Color="{StaticResource AccentColor}" ShadowDepth="0" BlurRadius="16" Opacity="0.55"/>
+                </Border.Effect>
+              </Border>
+              <ContentPresenter Margin="14,7,16,7" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                <Setter TargetName="Base" Property="BorderBrush" Value="{StaticResource LineHi}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter TargetName="Lit" Property="Opacity" Value="1"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard x:Name="PillIn">
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.3"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <RemoveStoryboard BeginStoryboardName="PillIn"/>
+                </Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Template of Ui.Toggle: the knob, fill and halo are moved from code, and only on a real change. -->
     <Style x:Key="Switch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -302,14 +356,15 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Grid x:Name="Root" Width="44" Height="24" Background="#00FFFFFF">
-              <Border x:Name="Track" CornerRadius="12" BorderThickness="1" Background="{StaticResource Raised}" BorderBrush="{StaticResource LineHi}"/>
-              <Border x:Name="Fill" CornerRadius="12" Background="{StaticResource GoodGradient}" Opacity="0"/>
-              <Border x:Name="Knob" Width="18" Height="18" CornerRadius="9" Background="White" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+            <Grid x:Name="Root" Width="46" Height="26" Background="#00FFFFFF">
+              <Border x:Name="Halo" CornerRadius="16" Margin="-4" Background="#3322E8FF" Opacity="0"/>
+              <Border x:Name="Track" CornerRadius="13" BorderThickness="1" Background="{StaticResource Raised}" BorderBrush="{StaticResource LineHi}"/>
+              <Border x:Name="Fill" CornerRadius="13" Background="{StaticResource GoodGradient}" Opacity="0"/>
+              <Border x:Name="Knob" Width="20" Height="20" CornerRadius="10" Background="White" HorizontalAlignment="Left" Margin="3,0,0,0"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Muted}"/>
+                <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Neon}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Root" Property="Opacity" Value="0.4"/>
@@ -321,11 +376,11 @@
     </Style>
 
     <Style TargetType="TextBox">
-      <Setter Property="Background" Value="{StaticResource Panel}"/>
+      <Setter Property="Background" Value="#CC0D111F"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Neon}"/>
       <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource LineHi}"/>
       <Setter Property="FontFamily" Value="{StaticResource TextFont}"/>
       <Setter Property="FontSize" Value="13.5"/>
       <Setter Property="Padding" Value="12,8"/>
@@ -333,7 +388,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border x:Name="Box" CornerRadius="10" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+            <Border x:Name="Box" CornerRadius="12" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
               <!-- No margin here: the text view applies the box's Padding itself. -->
               <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -341,10 +396,15 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource LineHi}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="#6622E8FF"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Neon}"/>
+                <Setter TargetName="Box" Property="Effect">
+                  <Setter.Value>
+                    <DropShadowEffect Color="{StaticResource NeonColor}" ShadowDepth="0" BlurRadius="14" Opacity="0.5"/>
+                  </Setter.Value>
+                </Setter>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="Box" Property="Opacity" Value="0.5"/>
@@ -358,7 +418,7 @@
     <Style TargetType="PasswordBox">
       <Setter Property="Background" Value="{StaticResource Panel}"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
-      <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Neon}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="Padding" Value="10,7"/>
       <Setter Property="FontSize" Value="13"/>
@@ -368,13 +428,13 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">
-            <Border x:Name="Box" CornerRadius="9" Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Border x:Name="Box" CornerRadius="10" Background="{StaticResource Raised}" BorderBrush="{StaticResource LineHi}" BorderThickness="1">
               <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="{StaticResource Muted}"
                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource LineHi}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Neon}"/>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
@@ -391,7 +451,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBoxItem">
-            <Border x:Name="Box" Padding="{TemplateBinding Padding}" Background="#00FFFFFF" CornerRadius="6" Margin="3,1">
+            <Border x:Name="Box" Padding="{TemplateBinding Padding}" Background="#00FFFFFF" CornerRadius="7" Margin="3,1">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
@@ -399,7 +459,7 @@
                 <Setter TargetName="Box" Property="Background" Value="{StaticResource Hover}"/>
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                <Setter Property="Foreground" Value="{StaticResource Neon}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -422,7 +482,7 @@
                                 Content="{TemplateBinding SelectionBoxItem}"/>
               <Popup Placement="Bottom" AllowsTransparency="True" Focusable="False" VerticalOffset="4"
                      PopupAnimation="Fade" IsOpen="{TemplateBinding IsDropDownOpen}">
-                <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource LineHi}" BorderThickness="1" Padding="0,3"
+                <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Neon}" BorderThickness="1" Padding="0,3"
                         CornerRadius="10" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
                   <ScrollViewer MaxHeight="260">
                     <ItemsPresenter/>
@@ -449,10 +509,12 @@
                       <Border x:Name="Grip" CornerRadius="3" Margin="2,2" Background="{StaticResource LineHi}" Opacity="0.7"/>
                       <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Grip" Property="Background" Value="{StaticResource NeonGradient}"/>
                           <Setter TargetName="Grip" Property="Opacity" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                          <Setter TargetName="Grip" Property="Background" Value="{StaticResource Muted}"/>
+                          <Setter TargetName="Grip" Property="Background" Value="{StaticResource NeonGradient}"/>
+                          <Setter TargetName="Grip" Property="Opacity" Value="1"/>
                         </Trigger>
                       </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -472,7 +534,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToolTip">
-            <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource LineHi}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+            <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Neon}" BorderThickness="1" CornerRadius="9" Padding="10,6">
               <ContentPresenter/>
             </Border>
           </ControlTemplate>

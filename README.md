@@ -2,18 +2,21 @@
 
 Opti by claude made with ❤️
 
-Optimiseur Windows pour Valorant et Fortnite, avec un assistant IA qui tourne entièrement sur le PC.
+Optimiseur Windows pour Valorant, Fortnite, Minecraft, Roblox, League of Legends, Counter-Strike 2, Rocket League et Apex Legends, avec un assistant IA qui tourne entièrement sur le PC.
 
 - Diagnostic du PC et score de configuration
 - Réglages Windows, réseau, démarrage, services et tâches planifiées, tous annulables
-- Session de jeu : vérifications, fermeture des applis, lancement de Valorant ou Fortnite, rapport de partie
-- Réglages Fortnite (mode Performance, limite de FPS, plein écran, V-Sync, effets) écrits dans son fichier de réglages, jeu fermé, sauvegardés et annulables
+- Mes jeux : une page par jeu avec ce qui est détecté, les réglages Windows du jeu (GPU dédié, plein écran, priorité réseau) et les réglages conseillés en jeu
+- Réglages écrits dans les fichiers de Fortnite (mode Performance, limite de FPS, plein écran, V-Sync, effets), Minecraft Java (distance d'affichage, particules, chunks, V-Sync) et Roblox (limite de FPS, plein écran), jeu fermé, sauvegardés et annulables
+- Session de jeu : vérifications, fermeture des applis, lancement des jeux installés, rapport de partie
 - Performances mesurées depuis les logs de Valorant, avec comparaison avant/après
 - Tests réseau : ping, ping sous charge, trajet jusqu'aux serveurs
 - Santé du PC et nettoyage
 - Shanksito AI : modèle local au choix, téléchargé depuis l'app et vérifié par SHA-256
 
-Les fichiers des jeux et leurs anti-triche (Vanguard, Easy Anti-Cheat) ne sont jamais touchés : seul le fichier de réglages vidéo de Fortnite est modifié, et seulement à ta demande. Projet indépendant, non affilié à Riot Games, Epic Games, NVIDIA ou ASUS.
+Les fichiers des jeux et leurs anti-triche (Vanguard, Easy Anti-Cheat) ne sont jamais touchés : seuls les fichiers de réglages de Fortnite, Minecraft Java et Roblox sont modifiés, et seulement à ta demande. Projet indépendant, non affilié à Riot Games, Epic Games, Mojang, Roblox, Valve, Psyonix, EA, NVIDIA ou ASUS.
+
+Interface néon : navigation en haut par sections, icônes [Tabler Icons](https://tabler.io/icons) (MIT) et logos des jeux. Les animations s'arrêtent quand la fenêtre passe en arrière-plan, et se coupent si Windows désactive les animations. Composants tiers : voir [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Télécharger
 

@@ -35,6 +35,12 @@ public partial class App : Application
             Shutdown(AiTest(args[1], args[2]));
             return;
         }
+        // Sharper stills, for the promo videos: --shot <dir> <scale>.
+        if (args.Length == 3 && args[0] == "--shot" && double.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var scale))
+        {
+            Shutdown(WriteShots(args[1], scale));
+            return;
+        }
         if (args.Length == 2)
         {
             var exit = args[0] switch
@@ -228,7 +234,7 @@ public partial class App : Application
     }
 
     /// <summary>Renders every page to PNG off-screen: no window ever opens.</summary>
-    private static int WriteShots(string dir)
+    private static int WriteShots(string dir, double scale = 1)
     {
         Directory.CreateDirectory(dir);
         Shell.Animate = false;
@@ -246,7 +252,7 @@ public partial class App : Application
             shell.Measure(size);
             shell.Arrange(new Rect(size));
             shell.UpdateLayout();
-            var bitmap = new RenderTargetBitmap(1240, height, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap((int)(1240 * scale), (int)(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(shell);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -256,6 +262,10 @@ public partial class App : Application
         }
 
         foreach (var (key, _, _, _) in Shell.Pages) Render(key, key);
+        foreach (var (key, _, _) in Shell.GamePages) Render(key, "game_" + key);
+        // Long pages in full, to review what sits below the fold.
+        Render("games", "games_full", 2200);
+        Render("windows", "windows_full", 3000);
 
         // Warm timings, median of 7. "build" is what the UI thread does when a page opens (build + layout);
         // "draw" is a software render, much slower than the GPU path the app uses, so only a relative hint.

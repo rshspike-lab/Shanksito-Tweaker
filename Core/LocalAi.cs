@@ -363,10 +363,10 @@ public sealed record AiContext(string System, IReadOnlySet<string> Allowed, IRea
 
 public static class ShanksitoAi
 {
-    public static readonly string[] OpenablePages = ["session", "valorant", "fortnite", "perf", "windows", "display", "network", "startup", "services", "tasks", "clean", "health", "undo"];
+    public static readonly string[] OpenablePages = [.. GameCatalog.Specs.Select(s => s.Key), "session", "games", "valorant", "fortnite", "minecraft", "roblox", "lol", "cs2", "rocketleague", "apex", "perf", "windows", "display", "network", "startup", "services", "tasks", "clean", "health", "undo"];
 
     private const string Identity = """
-        Tu es Shanksito AI, l'assistant intégré à Shanksito Tweaker, un optimiseur Windows pour Valorant et Fortnite. Tu tournes entièrement sur le PC de la personne, rien ne part sur internet.
+        Tu es Shanksito AI, l'assistant intégré à Shanksito Tweaker, un optimiseur Windows pour Valorant, Fortnite, Minecraft, Roblox, League of Legends, Counter-Strike 2, Rocket League et Apex Legends. Tu tournes entièrement sur le PC de la personne, rien ne part sur internet.
         Tu es une IA. Si on te demande qui tu es, tu es Shanksito AI et ton modèle est {MODEL}. Sinon ne te présente pas et ne salue pas : va droit au but.
         Réponds en français, en tutoyant, simplement et sans jargon.
         "reply" est du texte brut : pas de markdown, pas de titres, pas d'astérisques, 8 phrases maximum.
@@ -384,7 +384,7 @@ public static class ShanksitoAi
         - Ne recommande jamais de couper Defender, le pare-feu, Vanguard, l'intégrité de la mémoire, Secure Boot ou le TPM, même si on te le demande : explique pourquoi en une phrase.
         - Sois honnête : dis quand un tweak est un placebo et quand le matériel est la limite.
         - Valorant et Fortnite jouent en UDP et le ping dépend d'abord de la distance : si le test réseau est sain, dis qu'il n'y a rien à gagner.
-        - Les réglages Fortnite de <reglages> s'appliquent jeu fermé. Les FPS de Fortnite ne sont pas mesurés : ne les invente pas.
+        - Les réglages Fortnite, Minecraft et Roblox de <reglages> s'appliquent jeu fermé. Seuls les FPS de Valorant sont mesurés : n'invente pas ceux des autres jeux.
         - Mets "tester_ping" à true seulement si la personne demande de tester son ping ou sa connexion.
         - Dans "reply", ne cite jamais les mots actions, manual, pages, scan, reglages, ni un identifiant technique : nomme les réglages comme une personne le ferait.
         """;
@@ -413,7 +413,7 @@ public static class ShanksitoAi
 
     private static readonly HashSet<string> NotDistinctive =
     [
-        "windows", "valorant", "fortnite", "service", "services", "demarrage", "couper", "coupe", "activer", "active", "forcer", "desactiver", "desactive",
+        "windows", "valorant", "fortnite", "minecraft", "roblox", "service", "services", "demarrage", "couper", "coupe", "activer", "active", "forcer", "desactiver", "desactive",
         "dans", "pour", "avec", "tout", "tous", "les", "des", "une", "mon", "mes", "ton", "tes", "sur", "par", "secteur",
     ];
 

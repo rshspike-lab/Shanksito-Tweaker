@@ -20,8 +20,9 @@ public sealed class MainWindow : Window
         Title = "Shanksito Tweaker";
         Width = 1240;
         Height = 860;
-        MinWidth = 1020;
-        MinHeight = 620;
+        // The top bar holds brand, five sections, search and the AI button.
+        MinWidth = 1140;
+        MinHeight = 640;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = (Brush)Application.Current.Resources["Bg"];
         SourceInitialized += (_, _) =>
@@ -41,6 +42,10 @@ public sealed class MainWindow : Window
         var shell = new Shell(state);
         Content = shell;
         shell.ShowLoading();
+        // The background only moves while this window is the one in use: a game in front gets every cycle.
+        Activated += (_, _) => shell.SetAmbient(WindowState != WindowState.Minimized);
+        Deactivated += (_, _) => shell.SetAmbient(false);
+        StateChanged += (_, _) => shell.SetAmbient(WindowState != WindowState.Minimized && IsActive);
         GameWatcher? watcher = null;
         Loaded += async (_, _) =>
         {

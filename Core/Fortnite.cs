@@ -237,14 +237,16 @@ public sealed class IniSnap
 public sealed class IniTweak : Tweak
 {
     public string File { get; init; } = "";
+    /// <summary>Process names that hold the file, separated by '|'.</summary>
     public string GameProcess { get; init; } = FortniteFiles.ProcessName;
+    public SettingsFormat Format { get; init; } = SettingsFormat.Ini;
     public IReadOnlyList<IniEdit> Edits { get; init; } = [];
 
     public override bool IsApplied(ISystemApi s)
     {
         if (!System.IO.File.Exists(File)) return false;
         var text = Ini.Read(File).Text;
-        return Edits.All(e => Ini.Same(Ini.Get(text, e.Section, e.Key), e.Value));
+        return Edits.All(e => Ini.Same(SettingsText.Get(Format, text, e.Section, e.Key), e.Value));
     }
 
     public override Snapshot Capture(ISystemApi s)
@@ -254,8 +256,8 @@ public sealed class IniTweak : Tweak
         var text = Ini.Read(File).Text;
         return new Snapshot
         {
-            Id = Id, Title = Title, When = DateTime.Now, IniPath = File, IniProcess = GameProcess,
-            Ini = Edits.Select(e => Ini.Get(text, e.Section, e.Key) is { } old
+            Id = Id, Title = Title, When = DateTime.Now, IniPath = File, IniProcess = GameProcess, IniFormat = Format.ToString(),
+            Ini = Edits.Select(e => SettingsText.Get(Format, text, e.Section, e.Key) is { } old
                 ? new IniSnap { Section = e.Section, Key = e.Key, Exists = true, Value = old }
                 : new IniSnap { Section = e.Section, Key = e.Key }).ToList(),
         };
@@ -265,23 +267,28 @@ public sealed class IniTweak : Tweak
     {
         Guard(File, GameProcess);
         var (text, encoding) = Ini.Read(File);
-        foreach (var e in Edits) text = Ini.Set(text, e.Section, e.Key, e.Value);
+        foreach (var e in Edits) text = SettingsText.Set(Format, text, e.Section, e.Key, e.Value);
         Ini.Write(File, text, encoding);
     }
 
     public static void Restore(Snapshot snap)
     {
         Guard(snap.IniPath!, snap.IniProcess);
+        var format = Enum.TryParse<SettingsFormat>(snap.IniFormat, out var f) ? f : SettingsFormat.Ini;
         var (text, encoding) = Ini.Read(snap.IniPath!);
-        foreach (var e in snap.Ini) text = e.Exists ? Ini.Set(text, e.Section, e.Key, e.Value) : Ini.Remove(text, e.Section, e.Key);
+        foreach (var e in snap.Ini)
+            text = e.Exists ? SettingsText.Set(format, text, e.Section, e.Key, e.Value) : SettingsText.Remove(format, text, e.Section, e.Key);
         Ini.Write(snap.IniPath!, text, encoding);
     }
 
-    private static void Guard(string file, string process)
+    private static void Guard(string file, string processes)
     {
-        var running = Process.GetProcessesByName(process);
-        foreach (var p in running) p.Dispose();
-        if (running.Length > 0) throw new InvalidOperationException("ferme le jeu d'abord, il réécrit ce fichier en quittant");
+        foreach (var process in processes.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var running = Process.GetProcessesByName(process);
+            foreach (var p in running) p.Dispose();
+            if (running.Length > 0) throw new InvalidOperationException("ferme le jeu d'abord, il réécrit ce fichier en quittant");
+        }
         if (!System.IO.File.Exists(file)) throw new InvalidOperationException("fichier de réglages introuvable, lance le jeu une fois");
         // A read-only file is a choice the player made to lock the settings: it is left alone.
         if (new FileInfo(file).IsReadOnly) throw new InvalidOperationException("fichier en lecture seule, retire cet attribut pour le modifier");

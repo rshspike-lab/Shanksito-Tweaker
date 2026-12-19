@@ -215,11 +215,7 @@ public sealed partial class Shell
         who.Children.Add(new Border
         {
             Width = 22, Height = 22, CornerRadius = new CornerRadius(7), Background = B("AccentGradient"), Margin = new Thickness(0, 0, 8, 0),
-            Child = Icon("\uE99A", 12).With(i =>
-            {
-                i.Foreground = System.Windows.Media.Brushes.White;
-                i.HorizontalAlignment = HorizontalAlignment.Center;
-            }),
+            Child = Icon("sparkles", 14, System.Windows.Media.Brushes.White).With(i => i.HorizontalAlignment = HorizontalAlignment.Center),
         });
         who.Children.Add(Label("Shanksito AI", "Text", 12).With(t => t.VerticalAlignment = VerticalAlignment.Center));
         stack.Children.Add(who);
@@ -247,7 +243,7 @@ public sealed partial class Shell
                 stack.Children.Add(Label("À faire à la main").With(t => t.Margin = new Thickness(0, 14, 0, 8)));
                 foreach (var step in reply.Manual) stack.Children.Add(Line(step.Title, step.How).With(s => s.Margin = new Thickness(0, 0, 0, 6)));
             }
-            var pages = reply.Pages.Select(key => Pages.FirstOrDefault(p => p.Key == key)).Where(p => p.Key is not null).ToList();
+            var pages = reply.Pages.Select(key => AllPages.FirstOrDefault(p => p.Key == key)).Where(p => p.Key is not null).ToList();
             if (pages.Count > 0)
             {
                 var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };

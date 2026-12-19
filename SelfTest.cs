@@ -530,7 +530,7 @@ public static class SelfTest
 
     private static void CatalogSafety()
     {
-        var all = Catalog.Windows(@"C:\game.exe").OfType<RegistryTweak>().SelectMany(t => t.Edits).ToList();
+        var all = Catalog.Windows().Concat(Catalog.GameWindows(@"C:\game.exe", @"C:\f\FortniteClient-Win64-Shipping.exe")).OfType<RegistryTweak>().SelectMany(t => t.Edits).ToList();
         Check("catalog: nothing under DeviceGuard", all.All(e => !e.Path.Contains("DeviceGuard")));
         Check("catalog: nothing under Defender", all.All(e => !e.Path.Contains("Defender", StringComparison.OrdinalIgnoreCase)));
         Check("catalog: nothing under Policies", all.All(e => !e.Path.Contains("Policies")));
@@ -617,7 +617,9 @@ public static class SelfTest
         Check("ini: prefix of another key not matched", Ini.Get(original, FortniteFiles.MainSection, "bShow") is null);
         Check("ini: values compared like the game", Ini.Same("240.000000", "240") && !Ini.Same("160.000000", "240") && Ini.Same("false", "False") && !Ini.Same(null, "0"));
 
-        var tweaks = Catalog.Fortnite(config, 240);
+        // A stand-in process name: the real game may well be running while the test does.
+        var tweaks = Catalog.Fortnite(config, 240, "no-such-process");
+        Check("fortnite: real game process guarded by default", Catalog.Fortnite(config, 240).OfType<IniTweak>().All(t => t.GameProcess == FortniteFiles.ProcessName));
         Check("fortnite: catalog", tweaks.Select(t => t.Id).SequenceEqual(["fn_performance_mode", "fn_fps_cap", "fn_fullscreen", "fn_vsync_off", "fn_light_effects"]));
         Check("fortnite: no file, no tweaks", Catalog.Fortnite(new FortniteConfig(), 240).Count == 0);
         Check("fortnite: no screen, no cap", Catalog.Fortnite(config, 0).All(t => t.Id != "fn_fps_cap"));
@@ -668,8 +670,9 @@ public static class SelfTest
         File.WriteAllText(dat, JsonSerializer.Serialize(new { InstallationList = new[] { new { AppName = "Fortnite", InstallLocation = install } } }));
         Check("fortnite: found from the launcher list", FortniteFiles.GameExe(Path.Combine(dir, "no-manifests"), dat)?.StartsWith(install) == true);
 
-        var ids = Catalog.Windows(@"C:\v\VALORANT-Win64-Shipping.exe", @"C:\f\FortniteClient-Win64-Shipping.exe").Select(t => t.Id).ToList();
-        Check("catalog: per-game tweaks, 1.0 ids kept", ids.Contains("fso_off_valorant") && ids.Contains("fso_off_fortnite") && ids[1] == "gpu_pref_valorant" && ids[2] == "gpu_pref_fortnite");
+        var ids = Catalog.GameWindows(@"C:\v\VALORANT-Win64-Shipping.exe", @"C:\f\FortniteClient-Win64-Shipping.exe").Select(t => t.Id).ToList();
+        Check("catalog: per-game tweaks, 1.0 ids kept", ids.SequenceEqual(["gpu_pref_valorant", "fso_off_valorant", "gpu_pref_fortnite", "fso_off_fortnite", "cpu_prio_fortnite"]));
+        Check("catalog: per-game rows left out of the Windows page", Catalog.Windows().All(t => !t.Id.StartsWith("gpu_pref_") && !t.Id.StartsWith("fso_off_")));
         var qos = Catalog.Network(new NetInfo { Name = "E" }, null, @"C:\f\FortniteClient-Win64-Shipping.exe").OfType<CommandTweak>().Single();
         Check("catalog: fortnite qos", qos.Id == "net_qos_fortnite" && qos.Enable.Contains("'FortniteClient-Win64-Shipping.exe'") && qos.Detect.Contains("ShanksitoFortnite"));
         var valoQos = Catalog.Network(new NetInfo { Name = "E" }, @"C:\v\VALORANT-Win64-Shipping.exe").OfType<CommandTweak>().Single();
@@ -683,13 +686,148 @@ public static class SelfTest
         Check("findings: tuned fortnite raises nothing", Diagnostics.BuildFindings(new ScanData { DiskFreePct = 50, Fortnite = after, Displays = [screen] }, sys).All(f => f.Page != "fortnite"));
 
         using (var watcher = new GameWatcher(sys, _ => { }))
-            Check("watch: both games", watcher.ProcessNames.SequenceEqual(["VALORANT-Win64-Shipping", "FortniteClient-Win64-Shipping"]));
+            Check("watch: every game", new[] { "VALORANT-Win64-Shipping", "FortniteClient-Win64-Shipping", "javaw", "RobloxPlayerBeta", "cs2" }.All(watcher.ProcessNames.Contains));
         Check("watch: labels", GameWatcher.Label("FortniteClient-Win64-Shipping") == "Fortnite" && GameWatcher.Label("PING") == "PING");
         Check("watch: 1.0 reports read as Valorant", JsonSerializer.Deserialize<MatchReport>("{\"Minutes\":3}")!.Game == "Valorant");
         Check("launcher: fortnite link", FortniteFiles.LaunchUri.StartsWith("com.epicgames.launcher://apps/fn%3A") && FortniteFiles.LaunchUri.Contains("%3AFortnite?action=launch"));
         Check("anti-cheat: EAC service protected", ServiceTweak.Protected.Contains("EasyAntiCheat_EOS") && ServiceTweak.Protected.Contains("EasyAntiCheat"));
         Check("anti-cheat: Epic tasks hidden", Catalog.ParseTasks("""[{"TaskPath":"\\","TaskName":"EpicOnlineServices Update","State":"Ready"}]""").Count == 0);
         Directory.Delete(dir, true);
+    }
+
+    /// <summary>The six other games, against fake install folders: the real game files are never opened.</summary>
+    private static void GameLibrary()
+    {
+        var root = Directory.CreateTempSubdirectory("shanksito-games").FullName;
+        var paths = new GamePaths(Path.Combine(root, "Roaming"), Path.Combine(root, "Local"), Path.Combine(root, "User"),
+            Path.Combine(root, "Steam"), Path.Combine(root, "Manifests"), Path.Combine(root, "Riot"), Path.Combine(root, "PF"));
+        void Touch(string file, string text = "")
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text, new UTF8Encoding(false));
+        }
+
+        // Formats.
+        const string colon = "version:4556\nao:true\nrenderClouds:\"true\"\nrenderDistance:32\n";
+        Check("colon: read", SettingsText.Get(SettingsFormat.Colon, colon, "", "renderDistance") == "32" && SettingsText.Get(SettingsFormat.Colon, colon, "", "render") is null);
+        Check("colon: replace in place", SettingsText.Set(SettingsFormat.Colon, colon, "", "ao", "false") == colon.Replace("ao:true", "ao:false"));
+        Check("colon: add and remove give back the text", SettingsText.Remove(SettingsFormat.Colon, SettingsText.Set(SettingsFormat.Colon, colon, "", "particles", "2"), "", "particles") == colon);
+        const string xml = "<Settings>\n\t<int name=\"FramerateCap\">120</int>\n\t<bool name=\"Fullscreen\">false</bool>\n</Settings>\n";
+        Check("xml: read", SettingsText.Get(SettingsFormat.RobloxXml, xml, "", "FramerateCap") == "120" && SettingsText.Get(SettingsFormat.RobloxXml, xml, "", "Nope") is null);
+        Check("xml: value replaced, tags kept", SettingsText.Set(SettingsFormat.RobloxXml, xml, "", "FramerateCap", "240") == xml.Replace(">120<", ">240<"));
+        var invented = false;
+        try { SettingsText.Set(SettingsFormat.RobloxXml, xml, "", "Nope", "1"); } catch (InvalidOperationException) { invented = true; }
+        Check("xml: a missing setting is never invented", invented);
+
+        // Nothing installed: every game still has a page, with advice only.
+        var empty = Games.Scan(paths, 240);
+        Check($"library: {6 + GameCatalog.Specs.Length} games, none installed", empty.Count == 6 + GameCatalog.Specs.Length && empty.All(g => !g.Installed && g.FileTweaks.Count == 0 && g.InGame.Count > 0));
+
+        // Minecraft: launcher runtime + Lunar, real-shaped options.txt.
+        Touch(Path.Combine(paths.LocalAppData, @"Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin\javaw.exe"));
+        Touch(Path.Combine(paths.UserProfile, @".lunarclient\jre\abc\zulu21-jre\bin\javaw.exe"));
+        var options = Path.Combine(paths.AppData, @".minecraft\options.txt");
+        const string mcText = "version:4556\r\nao:true\r\nbiomeBlendRadius:7\r\nenableVsync:false\r\nentityDistanceScaling:5\r\nentityShadows:true\r\nprioritizeChunkUpdates:2\r\nfullscreen:true\r\ngraphicsMode:0\r\nmaxFps:260\r\nparticles:0\r\nrenderClouds:\"true\"\r\nrenderDistance:32\r\nsimulationDistance:32\r\n";
+        Touch(options, mcText);
+        var mc = Games.Minecraft(paths);
+        Check("minecraft: Java and Lunar found", mc.Installed && mc.Platform == "Java · Lunar Client" && mc.Exes.Count == 2 && mc.Launch!.EndsWith("!Minecraft"));
+        Check("minecraft: far view distance flagged", mc.Detected.Single(x => x.Label == "Distance d'affichage") is { Seen: "32 chunks", Ok: false });
+        Check("minecraft: tweaks", mc.FileTweaks.Select(t => t.Id).SequenceEqual(["mc_view_distance", "mc_light_effects", "mc_chunk_threads", "mc_vsync_off", "mc_fullscreen"]));
+        if (Process.GetProcessesByName("javaw").Length == 0)
+        {
+            var (sys, engine) = Fresh();
+            Check("minecraft: all applied", mc.FileTweaks.Select(engine.Apply).All(r => r.Ok) && mc.FileTweaks.All(t => t.IsApplied(sys)));
+            var written = File.ReadAllText(options);
+            Check("minecraft: values the game reads", written.Contains("renderDistance:12\r\n") && written.Contains("renderClouds:\"false\"\r\n") && written.Contains("entityDistanceScaling:1.0\r\n") && written.Contains("version:4556\r\n"));
+            // V-Sync and full screen were already set: nothing was saved for them, so nothing to undo.
+            var changed = mc.FileTweaks.Where(t => engine.CanRevert(t.Id)).ToList();
+            Check("minecraft: only real changes saved", changed.Count == 3);
+            Check("minecraft: undo gives the file back", changed.All(t => engine.Revert(t.Id).Ok) && File.ReadAllText(options) == mcText);
+        }
+        else
+        {
+            Check("minecraft: write test skipped, Java is running", true);
+        }
+
+        // Roblox: newest player, cap below the screen.
+        Touch(Path.Combine(paths.LocalAppData, @"Roblox\Versions\version-old\RobloxPlayerBeta.exe"));
+        File.SetLastWriteTimeUtc(Path.Combine(paths.LocalAppData, @"Roblox\Versions\version-old\RobloxPlayerBeta.exe"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(paths.LocalAppData, @"Roblox\Versions\version-new\RobloxPlayerBeta.exe"));
+        var robloxXml = Path.Combine(paths.LocalAppData, @"Roblox\GlobalBasicSettings_13.xml");
+        Touch(robloxXml, xml);
+        var rb = Games.Roblox(paths, 240);
+        Check("roblox: newest player only", rb.Installed && rb.Exes.Single().Contains("version-new"));
+        Check("roblox: cap under the screen flagged", rb.Detected[0] is { Seen: "120", Ok: false } && rb.FileTweaks.First().Recommended);
+        Check("roblox: cap follows Roblox choices", Games.Roblox(paths, 165).FileTweaks.First().Title.EndsWith("144") && Games.Roblox(paths, 75).FileTweaks.First().Title.EndsWith("60"));
+        if (Process.GetProcessesByName("RobloxPlayerBeta").Length == 0)
+        {
+            var (_, engine) = Fresh();
+            Check("roblox: cap written", engine.Apply(rb.FileTweaks[0]).Ok && File.ReadAllText(robloxXml).Contains("<int name=\"FramerateCap\">240</int>"));
+            Check("roblox: undo", engine.Revert(rb.FileTweaks[0].Id).Ok && File.ReadAllText(robloxXml) == xml);
+        }
+
+        // Steam in a second library, Epic manifest, Riot metadata.
+        var library2 = Path.Combine(root, "Games2");
+        Touch(Path.Combine(paths.SteamRoot!, @"steamapps\libraryfolders.vdf"), $"\"libraryfolders\"\n{{\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{library2.Replace(@"\", @"\\")}\"\n\t}}\n}}\n");
+        Touch(Path.Combine(library2, @"steamapps\appmanifest_730.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"installdir\"\t\t\"Counter-Strike Global Offensive\"\n}\n");
+        Touch(Path.Combine(library2, @"steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe"));
+        var cs = Games.CounterStrike(paths);
+        Check("steam: game found in a second library", cs.Installed && cs.Launch == "steam://rungameid/730" && cs.KeepOpen == "Steam");
+        var sugar = Path.Combine(root, "RL");
+        Touch(Path.Combine(sugar, @"Binaries\Win64\RocketLeague.exe"));
+        Touch(Path.Combine(paths.EpicManifests, "rl.item"), JsonSerializer.Serialize(new { AppName = "Sugar", InstallLocation = sugar, CatalogNamespace = "ns1", CatalogItemId = "item1" }));
+        var rl = Games.RocketLeague(paths);
+        Check("epic: Rocket League found with its launch link", rl.Installed && rl.Platform == "Epic" && rl.Launch == "com.epicgames.launcher://apps/ns1%3Aitem1%3ASugar?action=launch&silent=true" && rl.KeepOpen == GameSession.EpicLabel);
+        var lolRoot = Path.Combine(root, "LoL");
+        Touch(Path.Combine(lolRoot, @"Game\League of Legends.exe"));
+        Touch(Path.Combine(paths.RiotMetadata, @"league_of_legends.live\league_of_legends.live.product_settings.yaml"), $"product_install_full_path: \"{lolRoot.Replace('\\', '/')}\"\n");
+        Check("riot: League found from its metadata", Games.LeagueOfLegends(paths) is { Installed: true, Launch: "riot:league_of_legends" });
+        Check("riot: launch script per product", GameLauncher.LaunchScript(@"C:\R\RiotClientServices.exe", "league_of_legends").Contains("--launch-product=league_of_legends"));
+
+        // Windows and network rows per game.
+        var all = Games.Scan(paths, 240);
+        var windows = Catalog.GameWindows(null, null, all);
+        var gpu = windows.OfType<RegistryTweak>().Single(t => t.Id == "gpu_pref_minecraft");
+        Check("catalog: GPU forced for every Java found", gpu.Edits.Count == 2 && gpu.Recommended);
+        Check("catalog: no full-screen flag on shared Java", windows.All(t => t.Id != "fso_off_minecraft") && windows.Any(t => t.Id == "fso_off_cs2"));
+        var net = Catalog.Network(new NetInfo { Name = "E" }, null, null, all).OfType<CommandTweak>().ToList();
+        Check("catalog: no QoS on Java, QoS on CS2", net.All(t => t.Id != "net_qos_minecraft") && net.Single(t => t.Id == "net_qos_cs2").Detect.Contains("ShanksitoCs2"));
+
+        // Watcher: Java only counts with a Minecraft window.
+        Check("watch: Java needs a Minecraft window", GameWatcher.Matches("javaw", "Minecraft 1.21.4 - Multiplayer") && GameWatcher.Matches("javaw", "Lunar Client 1.21") && !GameWatcher.Matches("javaw", "IntelliJ IDEA"));
+        Check("watch: labels", GameWatcher.Label("r5apex_dx12") == "Apex Legends" && GameWatcher.Matches("cs2", ""));
+        Check("launcher: nothing to start", !GameLauncher.Launch(new GameInfo()));
+
+        // CPU priority: offered per exe name, never where Vanguard or shared Java run.
+        var cpu = windows.OfType<RegistryTweak>().Single(t => t.Id == "cpu_prio_cs2");
+        Check("catalog: CPU priority via the exe's PerfOptions", cpu.Edits.Single() is { Root: RegRoot.HKLM, Name: "CpuPriorityClass", Value: 3 } e && e.Path.EndsWith(@"\cs2.exe\PerfOptions") && cpu.Risk != Risk.Sur && !cpu.Recommended);
+        Check("catalog: no CPU priority for Java, Roblox or League", windows.All(t => t.Id is not ("cpu_prio_minecraft" or "cpu_prio_roblox" or "cpu_prio_lol")));
+
+        // The catalog: dozens of games, each findable one way or another.
+        var keys = GameCatalog.Specs.Select(s => s.Key).Concat(["valorant", "fortnite", "minecraft", "roblox", "lol", "cs2", "rocketleague", "apex"]).ToList();
+        Check($"catalog: {GameCatalog.Specs.Length} more games, keys unique", GameCatalog.Specs.Length >= 30 && keys.Distinct().Count() == keys.Count);
+        Check("catalog: every game has a way to be found and a process to watch", GameCatalog.Specs.All(s => s.Processes.Length > 0 && (s.Steam is { Length: > 0 } || s.Epic is not null || s.Paths is { Length: > 0 })));
+        Check("catalog: every page key reachable", Shell.AllPages.Select(p => p.Key).Distinct().Count() == Shell.AllPages.Count() && keys.All(k => Shell.AllPages.Any(p => p.Key == k)));
+        Check("catalog: the AI can open every game page", keys.All(ShanksitoAi.OpenablePages.Contains));
+        Check("catalog: supported count", Games.SupportedCount == keys.Count);
+        Touch(Path.Combine(library2, @"steamapps\appmanifest_2357570.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"2357570\"\n\t\"installdir\"\t\t\"Overwatch\"\n}\n");
+        Touch(Path.Combine(library2, @"steamapps\common\Overwatch\Overwatch.exe"));
+        var ow = GameCatalog.Build(GameCatalog.Specs.Single(s => s.Key == "overwatch"), paths);
+        Check("catalog: Steam game found from its manifest", ow is { Installed: true, Platform: "Steam", Launch: "steam://rungameid/2357570", KeepOpen: "Steam", Genre: Genre.Shooter });
+        Check("catalog: shooter guide plus the game's own advice", ow.InGame.Any(i => i.Label == "V-Sync") && ow.InGame.Any(i => i.Label == "Réduire la mise en mémoire tampon"));
+        var drive = Path.Combine(root, "Cdrive");
+        Touch(Path.Combine(drive, @"Battlestate Games\EFT\EscapeFromTarkov.exe"));
+        var tarkov = GameCatalog.Build(GameCatalog.Specs.Single(s => s.Key == "tarkov"), paths with { SystemDrive = drive });
+        Check("catalog: game outside Steam found on the system drive", tarkov is { Installed: true, Platform: "Installé", Launch: null });
+        Check("catalog: not installed means no exe and no launch", GameCatalog.Build(GameCatalog.Specs.Single(s => s.Key == "rust"), paths) is { Installed: false, Launch: null, Exes.Count: 0 });
+        Check("watch: catalog games tracked by name", GameWatcher.Label("Overwatch") == "Overwatch 2" && GameWatcher.Label("TslGame") == "PUBG: Battlegrounds");
+        Check("windows: new honest options", Catalog.Windows().Single(t => t.Id == "sticky_keys_off").Recommended && !Catalog.Windows().Single(t => t.Id == "mmcss_games").Recommended && Catalog.Myths.Length >= 4);
+
+        // Findings point at the game page.
+        var data = new ScanData { DiskFreePct = 50, Library = all };
+        var finding = Diagnostics.BuildFindings(data, new FakeSystem()).FirstOrDefault(f => f.Page == "minecraft");
+        Check("findings: open Minecraft settings", finding is not null && finding.Title.StartsWith("Minecraft : ") && finding.Severity == Severity.Attention);
+        Directory.Delete(root, true);
     }
 
     /// <summary>Hover and press animations only run under a real mouse: they are started here, so a bad target fails the test, not the app.</summary>
@@ -701,7 +839,8 @@ public static class SelfTest
             ("button", new System.Windows.Controls.Button { Content = "x" }),
             ("primary", new System.Windows.Controls.Button { Content = "x", Style = (System.Windows.Style)resources["Primary"] }),
             ("ghost", new System.Windows.Controls.Button { Content = "x", Style = (System.Windows.Style)resources["Ghost"] }),
-            ("nav", new System.Windows.Controls.RadioButton { Content = "x", Style = (System.Windows.Style)resources["Nav"] }),
+            ("section tab", new System.Windows.Controls.RadioButton { Content = "x", Style = (System.Windows.Style)resources["TopTab"] }),
+            ("page pill", new System.Windows.Controls.RadioButton { Content = "x", Style = (System.Windows.Style)resources["SubTab"] }),
         };
         foreach (var (name, control) in targets)
         {
@@ -735,6 +874,29 @@ public static class SelfTest
         toggle.IsChecked = true;
         Check("motion: switch on without a window lands at once", knob.RenderTransform is System.Windows.Media.TranslateTransform { X: 20 } && fill.Opacity == 1);
         Check("motion: still renders never animate", !Ui.Motion.Enabled || Shell.Animate);
+
+        // Icons: every one the navigation names exists and draws inside its 24 px box.
+        var used = Shell.Sections.Select(s => s.Icon).Concat(Shell.Pages.Select(p => p.Icon)).Concat(Shell.GamePages.Select(p => p.Icon)).Distinct().ToList();
+        Check($"icons: all {used.Count} navigation icons exist", used.All(Ui.Icons.Exists));
+        var broken = Ui.IconData.Paths.Keys.Where(name =>
+        {
+            try
+            {
+                var bounds = Ui.Icons.Shape(name, 24).Bounds;
+                return bounds.IsEmpty || bounds.Left < -0.5 || bounds.Top < -0.5 || bounds.Right > 24.5 || bounds.Bottom > 24.5;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }).ToList();
+        Check($"icons: all {Ui.IconData.Paths.Count} Tabler paths parse inside 24x24{(broken.Count > 0 ? " " + string.Join(",", broken) : "")}", broken.Count == 0);
+        Check("icons: packed arc flags read", Ui.SvgPath.Parse("M2 12a10 10 0 1020 0a10 10 0 10-20 0").Bounds is { Width: > 19.9, Height: > 19.9 });
+        Check("icons: legacy glyphs all mapped", new[] { "\uE73E", "\uE7BA", "\uE946", "\uE783", "\uE895", "\uE768", "\uE7A7", "\uE99A" }.All(Ui.Icons.Exists));
+        var games = new[] { "valorant", "fortnite", "minecraft", "roblox", "lol", "cs2", "rocketleague", "apex" };
+        var missing = games.Where(g => Ui.Icons.Logo(g) is not { PixelWidth: > 50 }).ToList();
+        Check($"logos: the 8 game logos ship in the exe{(missing.Count > 0 ? " missing " + string.Join(",", missing) : "")}", missing.Count == 0);
+        Check("logos: unknown game has none", Ui.Icons.Logo("no-such-game") is null);
     }
 
     public static int Run(string outputFile)
@@ -754,6 +916,7 @@ public static class SelfTest
         CatalogSafety();
         Parsers();
         Fortnite();
+        GameLibrary();
         Animations();
         Log.AppendLine($"{(_failures == 0 ? "ALL PASSED" : _failures + " FAILED")}");
         File.WriteAllText(outputFile, Log.ToString());
